@@ -1,0 +1,22 @@
+{
+  "name": "freecad-production-suite",
+  "version": "1.1.0",
+  "description": "Production-grade FreeCAD parts, robotics, analysis, BOM/configuration, manufacturing optimization, reliability, CAM, and release validation.",
+  "author": {
+    "name": "CAD Skills Contributors"
+  },
+  "keywords": [
+    "freecad",
+    "parametric-cad",
+    "mechanical-engineering",
+    "robotics",
+    "fea",
+    "bom",
+    "reliability",
+    "material-optimization",
+    "dfm",
+    "cam",
+    "assembly"
+  ],
+  "skills": "./skills/"
+}

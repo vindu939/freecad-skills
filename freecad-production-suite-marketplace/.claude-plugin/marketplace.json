@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "cad-skills",
+  "version": "1.1.0",
+  "description": "Production-grade FreeCAD engineering skills for Codex and Claude Code.",
+  "owner": {
+    "name": "CAD Skills Contributors"
+  },
+  "plugins": [
+    {
+      "name": "freecad-production-suite",
+      "source": "./plugins/freecad-production-suite",
+      "description": "Parametric parts, controlled components, robotics, analysis, production BOM/configuration, DFM, material optimization, CAM, reliability, and release validation for FreeCAD.",
+      "version": "1.1.0",
+      "author": {
+        "name": "CAD Skills Contributors"
+      },
+      "category": "development",
+      "tags": [
+        "freecad",
+        "cad",
+        "cam",
+        "robotics",
+        "fea",
+        "bom",
+        "mechanical-engineering",
+        "manufacturing"
+      ]
+    }
+  ]
+}

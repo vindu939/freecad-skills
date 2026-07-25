@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "product": {
+    "part_number": "TBD",
+    "revision": "TBD",
+    "configuration_id": "BASE",
+    "maturity": "concept",
+    "batch_quantity": 1,
+    "annual_quantity": 1,
+    "units": "mm",
+    "currency": "USD",
+    "cost_basis_date": "YYYY-MM-DD",
+    "source_geometry_hash": "TBD",
+    "acceptance_authority_role": "TBD"
+  },
+  "requirements": [],
+  "materials": [],
+  "layout_plans": [],
+  "operations": [],
+  "packaging": [],
+  "alternatives": [],
+  "no_alternative_justification": null,
+  "sensitivities": [],
+  "release_evidence": [],
+  "approvals": []
+}

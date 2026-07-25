@@ -1,0 +1,26 @@
+{
+  "name": "freecad-production-suite",
+  "version": "1.1.0",
+  "description": "Production-grade FreeCAD parts, robotics, analysis, BOM/configuration, manufacturing optimization, reliability, CAM, and release validation.",
+  "author": {
+    "name": "CAD Skills Contributors"
+  },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "FreeCAD Production Suite",
+    "shortDescription": "Engineer production-ready FreeCAD parts and assemblies",
+    "longDescription": "Twelve coordinated skills for robust parametric parts, governed components, assemblies and robotics, credible engineering analysis, controlled production BOMs, quantitative cost and material optimization, reliability risk, DFM/CAM, and evidence-backed manufacturing release.",
+    "developerName": "CAD Skills Contributors",
+    "category": "Engineering",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Design a production-ready parametric FreeCAD part.",
+      "Engineer and verify a FreeCAD robot assembly.",
+      "Optimize this product BOM, process cost, and material yield."
+    ],
+    "brandColor": "#1B6E9B"
+  }
+}

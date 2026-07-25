@@ -1,0 +1,20 @@
+{
+  "name": "cad-skills",
+  "interface": {
+    "displayName": "CAD Skills"
+  },
+  "plugins": [
+    {
+      "name": "freecad-production-suite",
+      "source": {
+        "source": "local",
+        "path": "./plugins/freecad-production-suite"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Engineering"
+    }
+  ]
+}
