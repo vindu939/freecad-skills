@@ -22,13 +22,10 @@ EXPECTED_SKILLS = {
     "freecad-reliability-and-risk",
     "freecad-cam-planning",
     "freecad-release-validation",
-}
-NEW_SKILLS = {
-    "freecad-robotics-mechanism-engineering",
-    "freecad-engineering-analysis-and-optimization",
-    "freecad-production-bom-and-configuration",
-    "freecad-manufacturing-planning-and-material-optimization",
-    "freecad-reliability-and-risk",
+    "freecad-tolerance-metrology-and-process-capability",
+    "freecad-additive-manufacturing-engineering",
+    "freecad-robot-motion-dynamics-and-validation",
+    "freecad-assembly-visualization-and-work-instructions",
 }
 SEMVER = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
 
@@ -109,27 +106,35 @@ def validate():
             errors.append(f"{skill_name}: frontmatter name does not match folder")
         if "\ndescription:" not in text:
             errors.append(f"{skill_name}: frontmatter description is required")
-        if "\ncompatibility:" not in text:
-            errors.append(f"{skill_name}: frontmatter compatibility is required")
+        frontmatter = text.split("---", 2)[1] if text.startswith("---\n") else ""
+        keys = {
+            line.split(":", 1)[0].strip()
+            for line in frontmatter.splitlines()
+            if ":" in line and not line.startswith((" ", "\t"))
+        }
+        unsupported = keys - {"name", "description", "license", "allowed-tools", "metadata"}
+        if unsupported:
+            errors.append(f"{skill_name}: unsupported Codex frontmatter keys {sorted(unsupported)}")
+        if "Runtime compatibility:" not in text:
+            errors.append(f"{skill_name}: body runtime compatibility statement is required")
         agent_metadata = PLUGIN / "skills" / skill_name / "agents" / "openai.yaml"
         if not agent_metadata.is_file():
             errors.append(f"{skill_name}: missing Codex agents/openai.yaml metadata")
-        if skill_name in NEW_SKILLS:
-            eval_file = PLUGIN / "skills" / skill_name / "evals" / "evals.json"
-            eval_data = load(eval_file, errors)
-            if eval_data.get("skill_name") != skill_name:
-                errors.append(f"{skill_name}: eval skill_name mismatch")
-            if len(eval_data.get("evals", [])) < 3:
-                errors.append(f"{skill_name}: at least three eval cases are required")
-            if not list((PLUGIN / "skills" / skill_name / "scripts").glob("*.py")):
-                errors.append(f"{skill_name}: deterministic validator script is required")
+        eval_file = PLUGIN / "skills" / skill_name / "evals" / "evals.json"
+        eval_data = load(eval_file, errors)
+        if eval_data.get("skill_name") != skill_name:
+            errors.append(f"{skill_name}: eval skill_name mismatch")
+        if len(eval_data.get("evals", [])) < 3:
+            errors.append(f"{skill_name}: at least three eval cases are required")
+        scripts = list((PLUGIN / "skills" / skill_name / "scripts").glob("*.py"))
+        if scripts:
             if not list((PLUGIN / "skills" / skill_name / "tests").glob("run_*tests.py")):
                 errors.append(f"{skill_name}: validator regression tests are required")
 
     for path in ROOT.rglob("*.json"):
         load(path, errors)
 
-    for path in ROOT.rglob("__pycache__"):
+    for path in (ROOT / "dist").rglob("__pycache__"):
         if path.is_dir():
             errors.append(f"{path.relative_to(ROOT)} must not be packaged")
 

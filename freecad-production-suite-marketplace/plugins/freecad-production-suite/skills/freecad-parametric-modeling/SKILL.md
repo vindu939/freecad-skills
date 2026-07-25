@@ -1,10 +1,11 @@
 ---
 name: freecad-parametric-modeling
 description: Create or revise robust, editable, mechanically intentional FreeCAD parametric part definitions and regeneration scripts. Use for FreeCAD Part Design or Python modeling, FCStd generation, named parameters and expressions, fully constrained sketches, stable assembly datums/LCS, topological-naming resilience, design tables, families of parts, engineering calculations tied to geometry, or parameter-envelope testing for individually manufactured components.
-compatibility: Codex and Claude Code; Python 3.10+ and FreeCAD 1.1.2/FreeCADCmd are required to execute model generation and runtime audits.
 ---
 
 # FreeCAD Parametric Modeling
+
+Runtime compatibility: Codex and Claude Code; Python 3.10+ and FreeCAD 1.1.2/FreeCADCmd are required to execute model generation and runtime audits.
 
 Use `../freecad-engineering-analysis-and-optimization/SKILL.md` whenever geometry acceptance depends on strength, stiffness, buckling, fatigue, modal, thermal, contact, impact, or optimization claims. This skill owns robust geometry and parameterization; it does not turn a recomputable solid into verified engineering performance.
 

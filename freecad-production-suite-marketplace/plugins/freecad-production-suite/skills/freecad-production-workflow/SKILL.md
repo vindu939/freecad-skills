@@ -1,10 +1,11 @@
 ---
 name: freecad-production-workflow
-description: Orchestrate a mechanical part, robot, or assembly from requirements through governed component sourcing, robust FreeCAD parametric modeling, engineering analysis, mechanism and assembly engineering, reliability risk, controlled BOM/configuration, DFM, quantitative manufacturing and material optimization, optional CAM, product definition, and release verification. Use for production-intent FreeCAD parts or machines, manufacturing-ready CAD, mechanically accurate robotics, CAD/CAM handoff, BOM/exploded packages, cost or waste reduction, or revisions where function, fits, loads, tolerances, material, process, inspection, risk, and change control must remain traceable.
-compatibility: Codex and Claude Code; Python 3.10+ for bundled validators and FreeCAD 1.1.2/FreeCADCmd for CAD runtime checks.
+description: Orchestrate a mechanical part, robot, or assembly from requirements through governed component sourcing, robust FreeCAD modeling, mechanism and assembly engineering, multibody/FEA evidence, tolerance and process capability, additive qualification, traceable assembly instructions, controlled BOM/configuration, DFM, manufacturing optimization, CAM, risk, and release verification. Use for production-intent FreeCAD parts, mechanically credible robotics, CAD/CAM handoff, BOM/exploded/tutorial packages, or controlled manufacturing revisions.
 ---
 
 # FreeCAD Production Workflow
+
+Runtime compatibility: Codex and Claude Code; Python 3.10+ for bundled validators and FreeCAD 1.1.2/FreeCADCmd for CAD runtime checks.
 
 Treat “production-ready” as a gated engineering claim, not a styling goal. Build the evidence package needed for a qualified designer, manufacturer, and inspector to approve the part. Never imply that a model alone proves strength, process capability, regulatory compliance, or safe machine code.
 
@@ -18,7 +19,11 @@ Use the smallest applicable path:
 - Source/import standard or purchased hardware, servos, boards, or supplier CAD: use `../freecad-component-sourcing/SKILL.md`.
 - Structure and verify subassemblies, mechanisms, BOMs, fits, motion, and exploded views: use `../freecad-assembly-engineering/SKILL.md`.
 - Size and verify robot mechanisms, actuators, transmissions, brakes, sensors, accuracy, and coordinate models: use `../freecad-robotics-mechanism-engineering/SKILL.md`.
+- Build and validate force-driven multibody, contact, actuator, and controls physics for robots: use `../freecad-robot-motion-dynamics-and-validation/SKILL.md`.
 - Plan calculations, FEA, verification/validation, DOE, or constrained optimization: use `../freecad-engineering-analysis-and-optimization/SKILL.md`.
+- Allocate fits/CTQs and prove process capability, metrology, uncertainty, and conformity decisions: use `../freecad-tolerance-metrology-and-process-capability/SKILL.md`.
+- Qualify production additive parts, process tuples, coupons, post-processing, cleaning, inspection, and build data: use `../freecad-additive-manufacturing-engineering/SKILL.md`.
+- Create controlled native animation, exploded TechDraw, frame/video media, and assembly/service tutorials: use `../freecad-assembly-visualization-and-work-instructions/SKILL.md`.
 - Build and reconcile eBOM, mBOM, as-planned, as-built, and service configurations: use `../freecad-production-bom-and-configuration/SKILL.md`.
 - Review process feasibility and cost drivers: use `../freecad-dfm-review/SKILL.md`.
 - Create production routers and quantify cost, time, yield, nesting, remnants, and waste: use `../freecad-manufacturing-planning-and-material-optimization/SKILL.md`.
@@ -26,7 +31,7 @@ Use the smallest applicable path:
 - Create a FreeCAD CAM plan or inspect posted G-code: use `../freecad-cam-planning/SKILL.md`.
 - Audit and release native CAD, exchange files, and drawings: use `../freecad-release-validation/SKILL.md`.
 
-For a manufactured individual part, use parametric modeling, applicable analysis, DFM, manufacturing planning/material optimization, optional CAM, and release validation. For a product assembly, govern bought/standard parts first, build every make part separately, perform assembly engineering, reconcile the production BOM, then complete DFM/DFA, manufacturing planning, risk review, and release validation; invoke CAM only for relevant make parts. For a powered mechanism or robot, add robotics mechanism engineering and reliability/risk from the first architecture decision. Copy `assets/production-brief.md` into the project and maintain it as the traceable design record.
+For a manufactured individual part, use parametric modeling, applicable analysis, tolerance/process capability, DFM, manufacturing planning/material optimization, optional CAM, and release validation. Add additive-manufacturing engineering for a production AM route. For a product assembly, govern bought/standard parts first, build every make part separately, perform assembly engineering, reconcile the production BOM, then complete DFM/DFA, manufacturing planning, risk review, and release validation; add the visualization/work-instructions skill when tutorials or exploded media are deliverables. For a powered mechanism or robot, add robotics mechanism engineering and reliability/risk from the first architecture decision, plus robot motion dynamics when inertial, contact, flexible-body, actuator, or control response drives a claim. Copy `assets/production-brief.md` into the project and maintain it as the traceable design record.
 
 ## Gate 0 — Classify the requested maturity
 
@@ -75,6 +80,8 @@ For assemblies, create separate matrices for definition/occurrence structure, jo
 
 Invoke engineering-analysis-and-optimization for any release claim that depends on strength, stiffness, buckling, fatigue, vibration, temperature, contact, impact, or an optimized design. Require allowable provenance, load-case traceability, equilibrium checks, convergence evidence, uncertainty, and test correlation appropriate to consequence. A solver contour or topology-optimization shape is not release evidence by itself.
 
+Invoke tolerance-metrology-and-process-capability for every production CTQ or fit. Require an exact supplier/site/machine/process/material/setup-orientation/state scope, representative evidence or justified FAI/100% inspection, measurement uncertainty, decision rule, guard band, and change triggers. A machine brochure or generic printing rule is not part capability.
+
 ## Gate 3 — Build robust parametric geometry
 
 Invoke the parametric-modeling skill. Require:
@@ -109,6 +116,8 @@ Invoke robotics-mechanism-engineering for powered axes, linkages, transmissions,
 - Governed motor/drive/gearbox/sensor/cable interfaces and a controller-neutral coordinate/inertial model where software integration is required.
 - Physical verification plans for performance and safety functions; CAD kinematics and URDF exports do not certify a robot.
 
+When dynamic response drives sizing, accuracy, contact, stopping, resonance, or safety evidence, invoke robot-motion-dynamics-and-validation. Require numeric per-link mass/CoG/inertia, joint/friction/compliance/contact and actuator/control models, pinned solver/integrator/time step, constraint/energy and sensitivity checks, load transfer, and independent physical correlation. FreeCAD Assembly animation remains visualization only.
+
 ## Gate 4 — Review manufacturability
 
 Invoke the DFM skill against the named process and actual supplier/machine capability. Resolve or formally disposition:
@@ -118,6 +127,8 @@ Invoke the DFM skill against the named process and actual supplier/machine capab
 - Assembly sequence, part count/orientation, fastening/tool access, poka-yoke, adjustment, service/removal paths, cable handling, and inspectability where assemblies are in scope.
 - Tolerances and surface requirements that exceed process need or capability.
 - Features that are impossible or expensive to inspect.
+
+For additive manufacture, invoke the additive skill before accepting orientation, supports, direct-printed precision interfaces, compensation, allowables, internal cleaning, post-processing, inspection, or build-release data. Never substitute a universal printer clearance for measured process-specific capability.
 
 Record every supplier heuristic with its source and scope. Never turn one vendor’s published capability into a universal rule.
 
@@ -140,12 +151,12 @@ Invoke reliability-and-risk when failures can affect safety, mission, compliance
 Invoke the release-validation skill. The release package should contain, as applicable:
 
 - Native `.FCStd` file with editable history.
-- Controlled child definitions/component records, configuration matrix, reconciled released BOM views, joint/fit/fastener/motion/mass evidence, and assembly/service instructions where applicable.
+- Controlled child definitions/component records, configuration matrix, reconciled released BOM views, joint/fit/fastener/motion/mass evidence, process-capability and metrology records, and assembly/service instructions with traceable rendered media where applicable.
 - Regeneration script and input data when scripted.
 - Neutral B-rep exchange file, normally STEP, reimported and compared.
 - Controlled PDF drawing and source TechDraw page.
 - Process-specific file only where needed: DXF flat/pattern, STL/3MF mesh, or reviewed G-code.
-- Material/process/finish specification, inspection plan, calculation/CAE credibility records, DFM and production-router records, cost/yield/waste report, reliability/risk register, automated audit reports, open-issues register, and revision manifest with checksums.
+- Material/process/finish specification, additive build/qualification records where applicable, inspection and conformity plan, calculation/CAE/MBD credibility records, DFM and production-router records, cost/yield/waste report, reliability/risk register, automated audit reports, open-issues register, and revision manifest with checksums.
 
 Use one source of truth for each requirement. Do not independently hard-code the same nominal in a spreadsheet, sketch, drawing note, and CAM setup.
 

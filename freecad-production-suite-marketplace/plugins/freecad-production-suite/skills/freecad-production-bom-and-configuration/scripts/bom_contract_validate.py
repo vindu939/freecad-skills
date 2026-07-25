@@ -8,6 +8,7 @@ ERP/PLM/MES systems, verify external evidence, approve sources, or accept hardwa
 import argparse
 import datetime as dt
 import json
+import re
 import sys
 from collections import Counter, defaultdict
 from decimal import Decimal, InvalidOperation
@@ -26,6 +27,8 @@ CHANGE_STATES = {"proposed", "approved", "implemented", "verified", "cancelled"}
 RECONCILIATION_TYPES = {"cad_to_ebom", "ebom_to_mbom", "mbom_to_as_built"}
 DECISIONS = {"approved", "rejected", "conditional"}
 PLACEHOLDERS = {"", "tbd", "unknown", "unassigned", "n/a", "na", "none", "null", "pending", "yyyy-mm-dd", "?"}
+RECORD_STATES = {"template", "fixture_only", "controlled_evidence"}
+SHA256 = re.compile(r"^[0-9a-fA-F]{64}$")
 
 
 def present(value):
@@ -77,6 +80,15 @@ def decimal_number(value):
     return result if result.is_finite() else None
 
 
+def serial_key(value):
+    """Natural ordering for mixed prefix/numeric serial identifiers."""
+    return tuple(
+        int(part) if part.isdigit() else part.casefold()
+        for part in re.split(r"(\d+)", str(value))
+        if part != ""
+    )
+
+
 def effectivity_ok(effectivity, config_ids, path, errors):
     if not isinstance(effectivity, dict):
         errors.append(f"{path} must be a structured object")
@@ -88,7 +100,7 @@ def effectivity_ok(effectivity, config_ids, path, errors):
         errors.append(f"{path}.configurations references unknown configurations")
     serial_from = effectivity.get("serial_from")
     serial_to = effectivity.get("serial_to")
-    if serial_from is not None and serial_to is not None and str(serial_from) > str(serial_to):
+    if serial_from is not None and serial_to is not None and serial_key(serial_from) > serial_key(serial_to):
         errors.append(f"{path} serial range is reversed")
     date_from = effectivity.get("date_from")
     date_to = effectivity.get("date_to")
@@ -110,9 +122,9 @@ def effectivity_applies(effectivity, configuration_id, product_serial, event_dat
         return False
     serial_from, serial_to = effectivity.get("serial_from"), effectivity.get("serial_to")
     serial = str(product_serial)
-    if serial_from is not None and serial < str(serial_from):
+    if serial_from is not None and serial_key(serial) < serial_key(serial_from):
         return False
-    if serial_to is not None and serial > str(serial_to):
+    if serial_to is not None and serial_key(serial) > serial_key(serial_to):
         return False
     date_from, date_to = effectivity.get("date_from"), effectivity.get("date_to")
     if date_from is not None and (not valid_date(event_date) or event_date < date_from):
@@ -130,6 +142,11 @@ def validate(data):
     warnings = []
     if not isinstance(data, dict):
         return {"verdict": "FAIL", "errors": ["contract root must be an object"], "warnings": [], "metrics": {}}
+    if data.get("schema_version") != "1.1":
+        errors.append("schema_version must be 1.1")
+    record_state = data.get("record_state")
+    if record_state not in RECORD_STATES:
+        errors.append(f"record_state must be one of {sorted(RECORD_STATES)}")
 
     product = data.get("product")
     if not isinstance(product, dict):
@@ -169,6 +186,12 @@ def validate(data):
 
     for index, source in enumerate(source_systems):
         require(source, ("domain", "system", "extract_id", "extracted_at", "source_hash"), f"source_systems[{index}]", errors)
+        if present(source.get("source_hash")) and not SHA256.fullmatch(
+            str(source.get("source_hash"))
+        ):
+            errors.append(
+                f"source_systems[{index}].source_hash must be a controlled SHA-256"
+            )
     if candidate and not source_systems:
         errors.append("production candidate requires source_systems provenance")
 
@@ -240,6 +263,12 @@ def validate(data):
         parent = occurrence.get("parent_id")
         if parent is not None and parent not in occurrence_set:
             errors.append(f"occurrences[{index}] references unknown parent")
+        elif parent is not None and occurrence_by_id.get(parent, {}).get(
+            "view_id"
+        ) != occurrence.get("view_id"):
+            errors.append(
+                f"occurrences[{index}].parent_id must belong to the same view"
+            )
         children[parent].append(occurrence.get("id"))
         memberships = occurrence.get("configuration_ids")
         if not isinstance(memberships, list) or not memberships or set(memberships) - config_set:
@@ -259,6 +288,29 @@ def validate(data):
         colors[node] = 2
     for occurrence_id in occurrence_set:
         visit(occurrence_id)
+    for view_id in view_set:
+        view_occurrences = [
+            item for item in occurrences if item.get("view_id") == view_id
+        ]
+        roots = [item for item in view_occurrences if item.get("parent_id") is None]
+        if len(roots) != 1:
+            errors.append(f"view {view_id} must have exactly one root occurrence")
+            continue
+        reachable = set()
+        stack = [roots[0].get("id")]
+        while stack:
+            node = stack.pop()
+            if node in reachable:
+                continue
+            reachable.add(node)
+            stack.extend(children.get(node, []))
+        missing = {
+            item.get("id") for item in view_occurrences
+        } - reachable
+        if missing:
+            errors.append(
+                f"view {view_id} has occurrences disconnected from its root: {sorted(missing)}"
+            )
 
     transformation_ids = []
     has_ebom_to_mbom_mapping = False
@@ -289,6 +341,25 @@ def validate(data):
         factor = decimal_number(transformation.get("quantity_factor"))
         if factor is None or factor <= 0:
             errors.append(f"transformations[{index}].quantity_factor must be positive")
+        else:
+            source_quantity = sum(
+                (
+                    decimal_number(occurrence_by_id.get(item, {}).get("quantity"))
+                    or Decimal("0")
+                )
+                for item in transformation.get("source_occurrence_ids", [])
+            )
+            target_quantity = sum(
+                (
+                    decimal_number(occurrence_by_id.get(item, {}).get("quantity"))
+                    or Decimal("0")
+                )
+                for item in transformation.get("target_occurrence_ids", [])
+            )
+            if source_quantity * factor != target_quantity:
+                errors.append(
+                    f"transformations[{index}] does not conserve mapped quantity"
+                )
         effectivity_ok(transformation.get("effectivity"), config_set, f"transformations[{index}].effectivity", errors)
     if len(transformation_ids) != len(set(transformation_ids)):
         errors.append("transformation IDs must be unique")
@@ -401,7 +472,8 @@ def validate(data):
                     errors.append(f"changes[{index}] references unknown affected definition")
         effectivity_ok(change.get("effectivity"), config_set, f"changes[{index}].effectivity", errors)
 
-    cost_total = Decimal("0")
+    declared_cost_total = Decimal("0")
+    cost_by_key = defaultdict(lambda: Decimal("0"))
     costed_keys = set()
     for index, cost in enumerate(costs):
         require(
@@ -425,8 +497,17 @@ def validate(data):
             errors.append(f"cost_records[{index}] requires ISO validity dates")
         elif cost.get("valid_from") > cost.get("valid_to"):
             errors.append(f"cost_records[{index}] validity range is reversed")
+        elif valid_date(product.get("cost_basis_date")) and not (
+            cost.get("valid_from")
+            <= product.get("cost_basis_date")
+            <= cost.get("valid_to")
+        ):
+            errors.append(
+                f"cost_records[{index}] is not valid on product.cost_basis_date"
+            )
         if value is not None:
-            cost_total += value
+            declared_cost_total += value
+            cost_by_key[key] += value
             costed_keys.add(key)
     if candidate:
         missing_cost = sorted(
@@ -435,6 +516,49 @@ def validate(data):
         )
         if missing_cost:
             errors.append(f"production candidate has uncosted definitions: {missing_cost}")
+
+    configured_costs = {}
+    ebom_view_ids = {
+        view_id
+        for view_id, view_type in view_type_by_id.items()
+        if view_type == "ebom"
+    }
+    for configuration_id in config_ids:
+        applicable_ebom = [
+            item
+            for item in occurrences
+            if item.get("view_id") in ebom_view_ids
+            and configuration_id in (item.get("configuration_ids") or [])
+        ]
+        roots = [item for item in applicable_ebom if item.get("parent_id") is None]
+        if candidate and len(roots) != 1:
+            errors.append(
+                f"configuration {configuration_id} requires exactly one applicable eBOM root"
+            )
+            continue
+        total = Decimal("0")
+        stack = [
+            (root.get("id"), Decimal("1"))
+            for root in roots
+        ]
+        visited = set()
+        while stack:
+            occurrence_id, parent_quantity = stack.pop()
+            occurrence = occurrence_by_id.get(occurrence_id, {})
+            if (
+                occurrence_id in visited
+                or occurrence.get("view_id") not in ebom_view_ids
+                or configuration_id not in (occurrence.get("configuration_ids") or [])
+            ):
+                continue
+            visited.add(occurrence_id)
+            local_quantity = decimal_number(occurrence.get("quantity")) or Decimal("0")
+            extended_quantity = parent_quantity * local_quantity
+            key = (occurrence.get("part_number"), occurrence.get("revision"))
+            total += cost_by_key.get(key, Decimal("0")) * extended_quantity
+            for child_id in children.get(occurrence_id, []):
+                stack.append((child_id, extended_quantity))
+        configured_costs[configuration_id] = total
 
     serials = set()
     for index, unit in enumerate(built_units):
@@ -553,6 +677,12 @@ def validate(data):
         memberships = reconciliation.get("configuration_ids")
         if not isinstance(memberships, list) or not memberships or set(memberships) - config_set:
             errors.append(f"reconciliations[{index}].configuration_ids must be valid")
+        if present(reconciliation.get("source_hash")) and not SHA256.fullmatch(
+            str(reconciliation.get("source_hash"))
+        ):
+            errors.append(
+                f"reconciliations[{index}].source_hash must be a controlled SHA-256"
+            )
     if candidate and not {"cad_to_ebom", "ebom_to_mbom"}.issubset(reconciled_types):
         errors.append("production candidate requires passing CAD/eBOM and eBOM/mBOM reconciliations")
 
@@ -565,15 +695,47 @@ def validate(data):
         memberships = approval.get("configuration_ids")
         if not isinstance(memberships, list) or not memberships or set(memberships) - config_set:
             errors.append(f"approvals[{index}].configuration_ids must be valid")
-    if candidate and not any(item.get("decision") == "approved" for item in approvals):
-        errors.append("production candidate requires a named approval")
+    if candidate:
+        authority_coverage = set()
+        for approval in approvals:
+            if (
+                approval.get("decision") == "approved"
+                and approval.get("role") == product.get("acceptance_authority_role")
+                and isinstance(approval.get("configuration_ids"), list)
+            ):
+                authority_coverage.update(approval["configuration_ids"])
+        missing_authority = config_set - authority_coverage
+        if missing_authority:
+            errors.append(
+                "acceptance-authority approval does not cover configurations "
+                f"{sorted(missing_authority)}"
+            )
+        if record_state != "controlled_evidence":
+            warnings.append("template/fixture record cannot receive a production PASS")
 
     duplicate_change_ids = [key for key, count in Counter(item.get("id") for item in changes).items() if key and count > 1]
     if duplicate_change_ids:
         errors.append(f"duplicate change IDs: {duplicate_change_ids}")
 
+    if errors:
+        verdict = "FAIL"
+    elif record_state != "controlled_evidence":
+        verdict = "DRAFT"
+    elif product.get("lifecycle_state") in {"concept", "prototype"}:
+        verdict = "DRAFT"
+    elif product.get("lifecycle_state") == "released":
+        release = data.get("release")
+        if not isinstance(release, dict):
+            errors.append("released lifecycle requires release baseline metadata")
+        else:
+            for field in ("baseline_id", "effectivity", "release_authority_record"):
+                if not present(release.get(field)):
+                    errors.append(f"release.{field} is required for released lifecycle")
+        verdict = "FAIL" if errors else "RELEASED"
+    else:
+        verdict = "PASS"
     return {
-        "verdict": "FAIL" if errors else ("PASS" if candidate else "DRAFT"),
+        "verdict": verdict,
         "errors": errors,
         "warnings": warnings,
         "metrics": {
@@ -581,12 +743,16 @@ def validate(data):
             "occurrence_count": len(occurrences),
             "configuration_count": len(configs),
             "as_built_unit_count": len(built_units),
-            "declared_unit_cost_sum": float(cost_total),
+            "declared_unit_cost_sum": float(declared_cost_total),
+            "configured_cost_by_configuration": {
+                key: float(value) for key, value in sorted(configured_costs.items())
+            },
             "currency": product.get("currency"),
         },
         "limitations": [
             "No FreeCAD, ERP, PLM, MES, supplier, certificate, or physical-unit data was inspected.",
-            "Cost sum is a declared-record diagnostic, not a recursive authoritative quote.",
+            "Configured cost is a deterministic occurrence roll-up of declared records; "
+            "it is not a supplier quote or ERP authorization.",
         ],
     }
 
@@ -606,7 +772,7 @@ def main():
     print(rendered)
     if args.report:
         args.report.write_text(rendered + "\n", encoding="utf-8")
-    return 0 if report["verdict"] in {"PASS", "DRAFT"} else 1
+    return 0 if report["verdict"] in {"PASS", "RELEASED"} else 1
 
 
 if __name__ == "__main__":

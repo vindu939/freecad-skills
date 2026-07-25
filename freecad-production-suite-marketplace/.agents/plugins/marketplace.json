@@ -6,6 +6,7 @@
   "plugins": [
     {
       "name": "freecad-production-suite",
+      "version": "1.3.0",
       "source": {
         "source": "local",
         "path": "./plugins/freecad-production-suite"

@@ -1,10 +1,11 @@
 ---
 name: freecad-cam-planning
 description: Plan, build, review, and document safe, traceable FreeCAD CAM jobs for CNC manufacturing. Use for FreeCAD CAM/Path jobs, stock and work-coordinate setup, tool/holder selection, feeds and speeds, milling or drilling operation sequencing, postprocessor selection, simulation, G-code preflight, setup sheets, collision/workholding review, or controlled machinist handoff. This skill does not authorize running a machine.
-compatibility: Codex and Claude Code; Python 3.10+ for G-code preflight and FreeCAD 1.1.2 for CAM/Path authoring and simulation.
 ---
 
 # FreeCAD CAM Planning
+
+Runtime compatibility: Codex and Claude Code; Python 3.10+ for G-code preflight and FreeCAD 1.1.2 for CAM/Path authoring and simulation.
 
 Use `../freecad-manufacturing-planning-and-material-optimization/SKILL.md` for the upstream production router, stock/yield/nesting decisions, batch economics, and waste accounting. This skill owns CNC setup and toolpath planning for the selected route; CAM cycle estimates alone are not a complete production cost model.
 
@@ -97,6 +98,8 @@ FreeCAD’s simulator is idealized and most CAM operations are 2.5D-focused. Use
 - Review preamble, units (`G20/G21`), distance mode (`G90/G91`), plane, work offset, tool and length/radius compensation, spindle/coolant, canned cycles, arcs, safe retract, optional stops, and postamble.
 - Compare posted coordinates, feeds, speeds, tool numbers, and operation count with the CAM plan.
 - Run `scripts/gcode_preflight.py` with a populated, controlled machine profile. An absent, placeholder, or incomplete profile must return `UNCONFIGURED`, never `PASS`. The tool is a lexical/modal screen, not a simulator or certification.
+- Populate mode-specific feed limits, explicit `G96/G97` policy, and the machine-coordinate origin of every allowed work offset. Without those transforms the checker cannot compare programmed work coordinates with machine travel and must fail closed.
+- Treat `WARN` as a nonzero production result. Use `--allow-warnings` only for a clearly labeled planning-only screen.
 - Diff the posted program after any model, tool, CAM, post, or machine-profile change.
 
 ## Gate 8 — Authorized shop prove-out

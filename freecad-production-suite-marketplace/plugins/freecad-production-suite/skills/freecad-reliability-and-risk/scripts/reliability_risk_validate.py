@@ -4,6 +4,7 @@
 import argparse
 import datetime as dt
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -14,6 +15,7 @@ SENTINELS = {
     "pending", "xxx", "?", "yyyy-mm-dd",
 }
 MATURITIES = {"concept", "prototype", "verification", "production_candidate", "released"}
+RECORD_STATES = {"template", "fixture_only", "controlled_evidence"}
 ANALYSIS_TYPES = {"DFMEA", "PFMEA", "FMECA"}
 SHA256 = re.compile(r"^[0-9a-fA-F]{64}$")
 REQUIRED_EVIDENCE = {
@@ -43,6 +45,15 @@ def get(data, path):
 
 def rating(value):
     return isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= 10
+
+
+def positive(value):
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+        and value > 0
+    )
 
 
 def id_map(items, kind, errors):
@@ -76,6 +87,11 @@ def validate(data):
     errors, warnings = [], []
     if not isinstance(data, dict):
         return {"verdict": "FAIL", "errors": ["contract must be a JSON object"], "warnings": []}
+    if data.get("schema_version") != "1.1":
+        errors.append("schema_version must be 1.1")
+    record_state = data.get("record_state")
+    if record_state not in RECORD_STATES:
+        errors.append(f"record_state must be one of {sorted(RECORD_STATES)}")
 
     for path in (
         "schema_version", "product.part_number", "product.revision",
@@ -127,6 +143,40 @@ def validate(data):
     hazards = id_map(data.get("hazards"), "hazards", errors)
     measures = id_map(data.get("risk_reduction_measures"), "risk_reduction_measures", errors)
     risk_approvals = id_map(data.get("residual_risk_approvals"), "residual_risk_approvals", errors)
+    hazard_analysis = data.get("hazard_analysis")
+    if not isinstance(hazard_analysis, dict):
+        errors.append("hazard_analysis must be an object")
+        hazard_analysis = {}
+    else:
+        for field in (
+            "applicable",
+            "method",
+            "lifecycle_stages_reviewed",
+            "approved_by",
+            "approved_by_role",
+            "approval_date",
+        ):
+            if not present(hazard_analysis.get(field)):
+                errors.append(f"hazard_analysis.{field} is required")
+        if not isinstance(hazard_analysis.get("applicable"), bool):
+            errors.append("hazard_analysis.applicable must be true or false")
+        reviewed = hazard_analysis.get("lifecycle_stages_reviewed")
+        required_stages = set(get(data, "product.lifecycle_stages") or [])
+        if not isinstance(reviewed, list) or set(reviewed) != required_stages:
+            errors.append(
+                "hazard_analysis.lifecycle_stages_reviewed must exactly cover "
+                "product.lifecycle_stages"
+            )
+        if present(hazard_analysis.get("approval_date")) and not valid_date(
+            hazard_analysis.get("approval_date")
+        ):
+            errors.append("hazard_analysis.approval_date must be YYYY-MM-DD")
+        if hazard_analysis.get("applicable") is False:
+            for field in ("non_applicability_rationale",):
+                if not present(hazard_analysis.get(field)):
+                    errors.append(f"hazard_analysis.{field} is required")
+        elif not hazards:
+            errors.append("applicable hazard analysis requires at least one hazard")
 
     for measure_id, measure in measures.items():
         for field in (
@@ -148,6 +198,11 @@ def validate(data):
             errors.append(f"residual risk approval {approval_id} decision must be accepted")
         if not isinstance(approval.get("evidence_reviewed"), list) or not approval.get("evidence_reviewed"):
             errors.append(f"residual risk approval {approval_id} requires evidence_reviewed")
+        allowed_roles = get(data, "product.residual_risk_authority_roles")
+        if not isinstance(allowed_roles, list) or approval.get("role") not in allowed_roles:
+            errors.append(
+                f"residual risk approval {approval_id} role is not authorized by product"
+            )
 
     for hazard_id, hazard in hazards.items():
         for field in (
@@ -181,6 +236,7 @@ def validate(data):
         for field in (
             "item_id", "configuration", "lifecycle_state", "failure_mode",
             "local_effect", "next_effect", "end_effect", "rating_rationale",
+            "classification_basis", "classified_by",
         ):
             if not present(mode.get(field)):
                 errors.append(f"failure mode {mode_id} requires {field}")
@@ -219,6 +275,56 @@ def validate(data):
                     "requires closed verified actions"
                 )
 
+    exclusions = id_map(data.get("coverage_exclusions"), "coverage_exclusions", errors)
+    excluded_function_ids = set()
+    excluded_process_ids = set()
+    for exclusion_id, exclusion in exclusions.items():
+        for field in ("kind", "target_id", "rationale", "approved_by", "approval_date"):
+            if not present(exclusion.get(field)):
+                errors.append(f"coverage exclusion {exclusion_id} requires {field}")
+        if present(exclusion.get("approval_date")) and not valid_date(
+            exclusion.get("approval_date")
+        ):
+            errors.append(
+                f"coverage exclusion {exclusion_id} approval_date must be YYYY-MM-DD"
+            )
+        if exclusion.get("kind") == "function":
+            if exclusion.get("target_id") not in functions:
+                errors.append(
+                    f"coverage exclusion {exclusion_id} references unknown function"
+                )
+            excluded_function_ids.add(exclusion.get("target_id"))
+        elif exclusion.get("kind") == "process_step":
+            if exclusion.get("target_id") not in process_steps:
+                errors.append(
+                    f"coverage exclusion {exclusion_id} references unknown process step"
+                )
+            excluded_process_ids.add(exclusion.get("target_id"))
+        else:
+            errors.append(
+                f"coverage exclusion {exclusion_id} kind must be function or process_step"
+            )
+    analyzed_function_ids = {
+        mode.get("function_id")
+        for mode in modes.values()
+        if mode.get("analysis_type") in {"DFMEA", "FMECA"}
+    }
+    analyzed_process_ids = {
+        mode.get("process_step_id")
+        for mode in modes.values()
+        if mode.get("analysis_type") == "PFMEA"
+    }
+    uncovered_functions = set(functions) - analyzed_function_ids - excluded_function_ids
+    uncovered_processes = set(process_steps) - analyzed_process_ids - excluded_process_ids
+    if uncovered_functions:
+        errors.append(
+            f"functions lack FMEA coverage or approved exclusion: {sorted(uncovered_functions)}"
+        )
+    if uncovered_processes:
+        errors.append(
+            f"process steps lack PFMEA coverage or approved exclusion: {sorted(uncovered_processes)}"
+        )
+
     life_items = id_map(data.get("life_evidence"), "life_evidence", errors)
     if not life_items:
         errors.append("at least one life_evidence item is required")
@@ -231,11 +337,11 @@ def validate(data):
                 errors.append(f"life evidence {life_id} requires {field}")
         required = item.get("required_cycles")
         demonstrated = item.get("demonstrated_or_calculated_cycles")
-        if not isinstance(required, (int, float)) or required <= 0:
+        if not positive(required):
             errors.append(f"life evidence {life_id} required_cycles must be positive")
-        if not isinstance(demonstrated, (int, float)) or demonstrated <= 0:
+        if not positive(demonstrated):
             errors.append(f"life evidence {life_id} demonstrated_or_calculated_cycles must be positive")
-        if isinstance(required, (int, float)) and isinstance(demonstrated, (int, float)) and demonstrated < required:
+        if positive(required) and positive(demonstrated) and demonstrated < required:
             errors.append(f"life evidence {life_id} does not meet required cycles")
         if maturity in {"production_candidate", "released"} and item.get("status") != "pass":
             errors.append(f"life evidence {life_id} must have status=pass for production maturity")
@@ -273,6 +379,22 @@ def validate(data):
         seen.add(kind)
         if not present(kind) or not present(item.get("artifact")):
             errors.append(f"release_evidence[{index}] requires type and artifact")
+        if not isinstance(item.get("source_hash"), str) or not SHA256.fullmatch(
+            item.get("source_hash", "")
+        ):
+            errors.append(
+                f"release_evidence[{index}].source_hash must be a controlled SHA-256"
+            )
+        configurations = item.get("configurations")
+        product_configurations = set(get(data, "product.configurations") or [])
+        if (
+            not isinstance(configurations, list)
+            or not configurations
+            or set(configurations) != product_configurations
+        ):
+            errors.append(
+                f"release_evidence[{index}].configurations must exactly cover product configurations"
+            )
         if item.get("status") != "pass":
             errors.append(f"release_evidence[{index}] must have status=pass")
 
@@ -284,6 +406,7 @@ def validate(data):
         if not isinstance(approvals, list) or not approvals:
             errors.append("production maturity requires approvals")
         else:
+            authority_coverage = set()
             for index, approval in enumerate(approvals):
                 if not isinstance(approval, dict):
                     errors.append(f"approvals[{index}] must be an object")
@@ -295,15 +418,42 @@ def validate(data):
                     errors.append(f"approvals[{index}].date must be YYYY-MM-DD")
                 if approval.get("decision") != "approved":
                     errors.append(f"approvals[{index}].decision must be approved")
+                configurations = approval.get("configurations")
+                if (
+                    approval.get("role")
+                    == get(data, "product.acceptance_authority_role")
+                    and approval.get("decision") == "approved"
+                    and isinstance(configurations, list)
+                ):
+                    authority_coverage.update(configurations)
+            missing_authority = set(get(data, "product.configurations") or []) - authority_coverage
+            if missing_authority:
+                errors.append(
+                    "acceptance-authority approval does not cover configurations "
+                    f"{sorted(missing_authority)}"
+                )
+        if record_state != "controlled_evidence":
+            warnings.append("template/fixture record cannot receive a production PASS")
     else:
         warnings.append("non-production maturity: release closure is not enforced")
 
     if errors:
         verdict = "FAIL"
+    elif record_state != "controlled_evidence":
+        verdict = "DRAFT"
     elif maturity in {"concept", "prototype"}:
         verdict = "DRAFT"
     elif maturity == "verification":
         verdict = "CONDITIONAL"
+    elif maturity == "released":
+        release = data.get("release")
+        if not isinstance(release, dict):
+            errors.append("released maturity requires release baseline metadata")
+        else:
+            for field in ("baseline_id", "effectivity", "release_authority_record"):
+                if not present(release.get(field)):
+                    errors.append(f"release.{field} is required for released maturity")
+        verdict = "FAIL" if errors else "RELEASED"
     else:
         verdict = "PASS"
     return {"verdict": verdict, "errors": errors, "warnings": warnings}
@@ -319,7 +469,7 @@ def main():
     if args.output:
         args.output.write_text(rendered + "\n", encoding="utf-8")
     print(rendered)
-    return 0 if report["verdict"] == "PASS" else 2
+    return 0 if report["verdict"] in {"PASS", "RELEASED"} else 2
 
 
 if __name__ == "__main__":

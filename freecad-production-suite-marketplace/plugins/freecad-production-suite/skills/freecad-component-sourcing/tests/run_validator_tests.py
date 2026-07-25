@@ -5,6 +5,7 @@ import copy
 import importlib.util
 import json
 import tempfile
+import hashlib
 from pathlib import Path
 
 
@@ -19,6 +20,7 @@ SPEC.loader.exec_module(MODULE)
 def base_record():
     record = json.loads((ROOT / "assets" / "component-record.json").read_text())
     record.update({
+        "record_state": "controlled_evidence",
         "component_id": "ISO4762-M3x12-8.8",
         "component_class": "standardized",
         "description": "M3 x 12 socket head cap screw",
@@ -43,26 +45,40 @@ def base_record():
         "document_revision": "2004",
         "model_revision": "pinned-commit",
         "accessed_at": "2026-07-24",
-        "file_sha256": "a" * 64,
+        "file_sha256": hashlib.sha256(b"controlled geometry").hexdigest(),
         "license_or_terms_url": "https://example.invalid/terms",
         "redistribution": "permitted",
     })
     record["geometry"].update({
         "authority": "release-candidate",
         "import_tool_and_version": "FreeCAD 1.1.2 / pinned add-on",
-        "verified_dimensions": [{"name": "head diameter", "evidence": "QC-001"}],
+        "verified_dimensions": [{
+            "name": "head diameter", "nominal": 5.5, "unit": "mm",
+            "tolerance_plus": 0.1, "tolerance_minus": -0.1, "measured": 5.5,
+            "method": "controlled geometry interrogation", "evidence_sha256": "b" * 64,
+        }],
+        "mass_properties": {
+            "mass_kg": 0.001, "center_of_gravity_mm": [0, 0, 6],
+            "inertia_kg_m2": [1e-7, 1e-7, 1e-8], "source_sha256": "c" * 64,
+        },
     })
     record["approval"].update({
         "status": "approved_release_candidate",
-        "evidence": ["QC-001"],
+        "evidence": [{"id": "QC-001", "type": "dimensional", "sha256": "b" * 64, "status": "pass"}],
         "approver": "design authority",
+        "approver_role": "design authority",
+        "acceptance_authority_role": "design authority",
+        "configuration": "BASE",
         "date": "2026-07-24",
     })
     return record
 
 
-def expect(record, verdict, phrase=None):
-    report = MODULE.validate(record)
+def expect(record, verdict, phrase=None, with_source=True):
+    with tempfile.NamedTemporaryFile() as source:
+        source.write(b"controlled geometry")
+        source.flush()
+        report = MODULE.validate(record, source.name if with_source else None)
     assert report["verdict"] == verdict, report
     if phrase:
         assert any(phrase in message for message in report["errors"]), report
@@ -102,13 +118,27 @@ case["lifecycle_status"] = "unknown"
 expect(case, "FAIL", "lifecycle_status")
 
 template = json.loads((ROOT / "assets" / "component-record.json").read_text())
-expect(template, "FAIL", "component_id")
+expect(template, "FAIL", "component_id", with_source=False)
+
+case = copy.deepcopy(valid)
+expect(case, "FAIL", "--source-file", with_source=False)
+
+case = copy.deepcopy(valid)
+case["geometry"]["verified_dimensions"][0]["measured"] = float("nan")
+expect(case, "FAIL", "must be finite")
+
+case = copy.deepcopy(valid)
+case["approval"]["evidence"] = ["QC-001"]
+expect(case, "FAIL", "requires id, type")
+
+case = copy.deepcopy(valid)
+case["approval"]["approver_role"] = "drafter"
+expect(case, "FAIL", "acceptance authority")
 
 with tempfile.NamedTemporaryFile() as source:
     source.write(b"hash-case-test")
     source.flush()
     case = copy.deepcopy(valid)
-    import hashlib
     case["source"]["file_sha256"] = hashlib.sha256(b"hash-case-test").hexdigest().upper()
     report = MODULE.validate(case, source.name)
     assert report["verdict"] == "PASS", report

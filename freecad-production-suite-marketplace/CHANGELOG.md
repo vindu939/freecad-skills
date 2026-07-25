@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.3.0 — 2026-07-25
+
+- Made every production evidence contract fail closed with explicit template, fixture, and controlled-evidence states; bundled templates now return `DRAFT`.
+- Closed false-pass paths in CAE, optimization, robot dynamics/mechanisms, tolerance/process capability, CAM modal and machine-coordinate checks, additive qualification, component sourcing, BOM/cost, manufacturing yield, reliability/risk, and exploded work instructions.
+- Added exact assembly/BOM/frame/artifact traceability for animations, exploded views, find numbers, quantities, critical poses, and tutorial deliverables.
+- Added finite-exhaustive versus sampled parameter-sweep verdicts and adversarial regression coverage.
+- Added a suite-wide semantic release gate for scoped-domain completeness, report/contract hashes, identity/configuration consistency, structured waivers, derivative lineage, and authority approvals.
+- Upgraded the immutable release manifest to schema 2 with suite-gate binding and per-artifact configuration, generator/version, generation-record hash, and source lineage.
+- Made all sixteen skills pass Codex-compatible frontmatter validation and require cross-host metadata, evaluation cases, and regression tests for executable helpers.
+
+## 1.2.0 — 2026-07-25
+
+- Added robot multibody dynamics and controls validation with mass-property, numerical-verification, load-transfer, and physical-correlation gates.
+- Added tolerance, metrology, fit, process-capability, uncertainty, guard-band, and compensation control for CNC and additive routes.
+- Added production additive-manufacturing engineering for process qualification, coupons, anisotropy, post-processing, cleaning, inspection, and build traceability.
+- Added deterministic FreeCAD assembly animation, exploded TechDraw, frame/media manifests, work-instruction storyboards, visual QA, and stale-derivative checks.
+- Integrated all four skills into production routing, DFM, robotics, assembly, analysis, and release gates for both Codex and Claude Code.
+
 ## 1.1.0 — 2026-07-24
 
 - Added production BOM/configuration control across eBOM, mBOM, as-planned, as-built, and service views.

@@ -12,6 +12,9 @@ Checked 2026-07-24. These links establish the workflow’s baseline; they do not
 - [FreeCAD CAM Workbench](https://reqrefusion.github.io/FreeCAD-Documentation-html/wiki/CAM_Workbench.html) — job/tool/post flow, unit behavior, 2.5D limitations, and lack of clamp awareness.
 - [FreeCAD CAM postprocessing](https://reqrefusion.github.io/FreeCAD-Documentation-html/wiki/CAM_Post.html) — controller dialect translation and postprocessor responsibilities.
 - [FreeCAD TechDraw length dimensions](https://reqrefusion.github.io/FreeCAD-Documentation-html/wiki/TechDraw_LengthDimension.html) — drawing dimensions remain vulnerable to topology changes and should be applied after model stabilization.
+- [FreeCAD Assembly Create Simulation](https://github.com/FreeCAD/FreeCAD-documentation/blob/main/wiki/Assembly_CreateSimulation.md) — prescribed joint-motion definitions, frame generation, and Animation Player controls.
+- [FreeCAD Assembly Create Exploded View](https://github.com/FreeCAD/FreeCAD-documentation/blob/main/wiki/Assembly_CreateView.md) — native exploded view/move objects and TechDraw use.
+- [FreeCAD FEM getting started](https://blog.freecad.org/2025/09/16/getting-started-with-fem/) — current CalculiX/Elmer roles and FreeCAD FEM preparation limits.
 
 ## Product definition standards
 
@@ -25,6 +28,19 @@ Checked 2026-07-24. These links establish the workflow’s baseline; they do not
 - [ISO 21920-1:2021](https://www.iso.org/standard/72196.html) — current surface-texture indication standard; ISO 1302:2002 is withdrawn.
 - [ISO 2768-1:1989](https://www.iso.org/standard/7748.html) and its [replacement project](https://www.iso.org/standard/85741.html) — check publication status before each release; a replacement was under publication in July 2026.
 - [ISO/ASTM 52910:2018](https://www.iso.org/standard/67289.html) — general additive-manufacturing design requirements and recommendations.
+- [ISO/ASTM 52902:2023](https://www.iso.org/standard/79683.html) — AM test artifacts for geometric capability assessment and calibration.
+- [ISO/ASTM 52920:2023](https://www.iso.org/standard/76911.html) — industrial AM process/site qualification and quality-assurance principles.
+- [ISO/ASTM 52901:2017](https://www.iso.org/standard/67288.html) — purchased AM part definition, feedstock, final property, inspection, and acceptance information.
+- [ISO/ASTM 52908:2023](https://www.iso.org/standard/81779.html) — metal PBF post-processing, inspection, testing, and qualification.
+- [ISO 14253-1:2017](https://www.iso.org/standard/70137.html) — conformity decisions that account for measurement uncertainty.
+- [ISO 22514-4:2016](https://www.iso.org/standard/65289.html) — commonly used process capability and performance measures.
+
+## Dynamics and model credibility
+
+- [FreeCAD 1.1.2 Assembly simulation source](https://github.com/FreeCAD/FreeCAD/blob/1.1.2/src/Mod/Assembly/CommandCreateSimulation.py) — version-specific prescribed motion implementation and supported driver types.
+- [MBDyn](https://www.mbdyn.org/) and [official FAQ](https://www.mbdyn.org/Documentation/FAQ.html) — nonlinear multibody/multiphysics, controls, and co-simulation capabilities and documentation boundaries.
+- [Project Chrono](https://github.com/projectchrono/chrono) and [official API](https://api.projectchrono.org/) — open-source multibody, contact, FEA, robotics, and co-simulation capabilities.
+- [ASME V&V 10-2019 (R2025)](https://www.asme.org/codes-standards/find-codes-standards/standard-for-verification-and-validation-in-computational-solid-mechanics) — verification, validation, and uncertainty-quantification framework for computational solid mechanics.
 
 ## Manufacturing evidence
 

@@ -60,8 +60,8 @@ Each case should define expected results where possible:
 - Required feature presence/count.
 - Fit/clearance inequality.
 
-Declare coverage as finite, stepped, or sampled-continuous. Only a complete
-enumeration of a finite declared set is exhaustive. For continuous parameters,
+Declare coverage as `finite_exhaustive` or `sampled`. Only a complete
+enumeration whose declared names exactly match the release cases is exhaustive. For continuous parameters,
 combine sampled cases with analytical invariants and explicit topology-transition
 analysis, or restrict the released configuration set.
 

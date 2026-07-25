@@ -1,10 +1,11 @@
 ---
 name: freecad-release-validation
-description: Audit, verify, and package FreeCAD mechanical parts, robots, and assemblies for controlled manufacturing release. Use for FCStd geometry validation, parameter or assembly-configuration sweeps, link/joint/BOM/component checks, analysis credibility, robotics performance evidence, reliability-risk closure, production routing and material-yield records, B-rep/STEP reimport comparison, TechDraw and exploded-view review, inspection completeness, release manifests and checksums, revision impact analysis, or production-candidate signoff.
-compatibility: Codex and Claude Code; Python 3.10+ for manifests and FreeCAD 1.1.2/FreeCADCmd for model, sweep, and exchange-file audits.
+description: Audit, verify, and package FreeCAD parts, robots, additive builds, and assemblies for controlled manufacturing release. Use for FCStd validation, parameter/configuration sweeps, component/BOM/joint checks, FEA and robot-dynamics credibility, tolerance/process capability, metrology, AM qualification, animation/exploded work-instruction traceability, reliability, production routing, STEP reimport, TechDraw review, manifests/checksums, revision impact, or production-candidate signoff.
 ---
 
 # FreeCAD Release Validation
+
+Runtime compatibility: Codex and Claude Code; Python 3.10+ for manifests and FreeCAD 1.1.2/FreeCADCmd for model, sweep, and exchange-file audits.
 
 Build an evidence-backed release candidate. Automated checks catch deterministic defects; they do not replace design, manufacturing, quality, standards, or safety approval.
 
@@ -24,7 +25,7 @@ Identify:
 - Product level, configuration/effectivity, authoritative root assembly when applicable, and exact child definition revisions/hashes.
 - Authoritative native file and regeneration script/input data.
 - Material/process/finish, units, projection, governing standards and revisions.
-- Critical interfaces, datum scheme, CTQs, tolerance stack, calculations, DFM, CAM, and inspection plan.
+- Critical interfaces, datum scheme, CTQs, tolerance stack, scoped process-capability and metrology contract, calculations, DFM, CAM, and inspection plan.
 - Supplier/machine and process capability evidence.
 - Required release file types and recipient expectations.
 - Component provenance/use-rights records, BOM, joint/DOF plan, interface/tolerance analysis, assembly/service sequence, and physical acceptance plan when applicable.
@@ -59,6 +60,10 @@ Invoke the companion owner skill rather than accepting a document title as evide
 - `../freecad-engineering-analysis-and-optimization/SKILL.md` for calculation, FEM, convergence, V&V, DOE, and optimization claims.
 - `../freecad-production-bom-and-configuration/SKILL.md` for released BOM views, effectivity, as-built traceability, and where-used.
 - `../freecad-manufacturing-planning-and-material-optimization/SKILL.md` for routers, cost, yield, nesting/cut/build utilization, and waste.
+- `../freecad-tolerance-metrology-and-process-capability/SKILL.md` for CTQ/fit capability, uncertainty, decision rules, compensation and supplier approval.
+- `../freecad-additive-manufacturing-engineering/SKILL.md` for AM process/coupon/post-process/inspection/build-data qualification.
+- `../freecad-robot-motion-dynamics-and-validation/SKILL.md` for multibody/controls model verification and physical correlation.
+- `../freecad-assembly-visualization-and-work-instructions/SKILL.md` for traceable frames/media, exploded TechDraw, manuals and visual QA.
 - `../freecad-robotics-mechanism-engineering/SKILL.md` for powered-mechanism sizing, frames, accuracy, safe states, and performance tests.
 - `../freecad-reliability-and-risk/SKILL.md` for failure/risk records, action closure, and residual-risk approval.
 
@@ -79,9 +84,9 @@ For assemblies, enumerate released configurations and required mechanism poses. 
 
 Define what “all configurations” means:
 
-- For a finite approved set, enumerate every member and mark coverage `finite`; this can be exhaustive for that declared set.
-- For an integer/stepped range, state the increment and enumerate every permitted value.
-- For a continuous range, boundary and transition-neighborhood cases are sampled validation only; they do not prove every real-valued input. Use analytical invariants, additional property-based generation, or formally restrict the released configurations.
+- For a finite approved set, enumerate every member, mark coverage `finite_exhaustive`, and declare the exact release-case names. The report returns `FINITE_EXHAUSTIVE_PASS` only when that declared set and every critical assertion pass.
+- For integer/stepped or continuous spaces that are not completely enumerated, mark coverage `sampled`, record the method, seed, domain, and limitations. The report returns `SAMPLED_PASS`, never an exhaustive claim.
+- Keep deliberately invalid cases as `negative_regression`; they test failure behavior but do not count as released configurations.
 
 ## Gate 4 — Review product definition
 
@@ -120,6 +125,8 @@ For STL/3MF, define linear/angular deflection from the allowed chordal error, ve
 - Close all BLOCKER/MAJOR DFM findings or attach approved deviations.
 - Confirm engineering calculations and CAE results meet their declared verification, convergence, uncertainty, allowable, and validation gates.
 - Confirm the drawing tolerance/finish is compatible with selected process and post-processes.
+- Confirm every production CTQ resolves to the exact process state, scoped capability or justified FAI/100% inspection, measurement system, uncertainty, decision rule, control plan, change trigger, and approval.
+- For additive routes, confirm the exact process tuple, state chain, artifacts/coupons, material basis, compensation derivative, cleaning, post-processing, inspection, build/lot record, and requalification triggers.
 - Confirm critical relationships remain within one setup or have credible datum transfer.
 - Confirm stock/fixture/tool/holder/CAM/post revisions match the part when CAM is included.
 - Confirm posted-code simulation, prove-out, and first-piece records when claiming shop approval.
@@ -128,12 +135,15 @@ For STL/3MF, define linear/angular deflection from the allowed chordal error, ve
 - Confirm production BOM and router revisions agree with the released design configuration; reconcile manufacturing-only items, substitutions, lot/serial/firmware records, and as-built deviations.
 - Confirm cost and material-yield results state their stock, batch, nesting/cut/build, scrap/rework, remnant, and packaging assumptions.
 - Confirm robotics performance/safe-state tests and reliability-risk actions are closed or explicitly approved as release-blocking deviations.
+- Confirm any release-driving robot multibody/contact/controls result has controlled per-link mass properties, solver/time-step/sensitivity evidence, load reconciliation, limitations, and required independent physical correlation.
 
 ## Gate 7 — Assemble immutable release
 
-Create a revision directory containing only controlled deliverables. Write the
-manifest inside that root. Use `scripts/release_manifest.py create` to record
-path, size, SHA-256, and metadata, then use `verify` before handoff. Verification
+Create a revision directory containing only controlled deliverables. Run
+`scripts/suite_release_validate.py` first and include its passing report. Write
+the manifest inside that root. Use `scripts/release_manifest.py create` with
+artifact metadata to record path, size, SHA-256, configuration, generator/version,
+generation-record hash, and source lineage, then use `verify` before handoff. Verification
 rejects unlisted extra files unless `--allow-extra` is deliberately selected for
 a non-release diagnostic.
 
@@ -144,10 +154,10 @@ Typical contents:
 - Drawing PDF and TechDraw source.
 - Process-specific DXF/3MF/STL/G-code only when required.
 - Model audit, BOP check, parameter sweep, DFM, CAM, calculations, inspection plan/results.
-- Analysis plan/load cases/allowables/convergence/correlation, production router, cost/yield/waste report, and reliability/risk records when applicable.
+- Analysis plan/load cases/allowables/convergence/correlation, robot dynamics/controls contract where applicable, tolerance/metrology/capability evidence, additive build qualification records, production router, cost/yield/waste report, and reliability/risk records.
 - Open-issues/deviation record and approvals.
-- For assemblies: child/component records, configuration matrix, reconciled eBOM/mBOM/as-built/service views as applicable, joint/DOF and fit records, motion/collision results, fastener register, mass properties, written assembly/service sequence, exploded/assembly drawings, ECAD interface record, and physical build acceptance when available.
-- For robotics: controlled coordinate/joint/inertial model, actuator/transmission sizing, motion-load and thermal evidence, braking/power-loss/hard-stop analysis, accuracy/calibration plan, cable/sensor interfaces, and performance/safety verification records.
+- For assemblies: child/component records, configuration matrix, reconciled eBOM/mBOM/as-built/service views as applicable, joint/DOF and fit records, motion/collision results, fastener register, mass properties, approved sequence, exploded/assembly drawings, and physical build acceptance when available. When instructional media is a deliverable, include source/configuration hashes, prescribed-motion contract, frame manifest/PNGs, encoded media, storyboard/manual, TechDraw source/PDF/SVG, BOM-callout reconciliation, visual QA and stale-derivative check.
+- For robotics: controlled coordinate/joint/inertial model, actuator/transmission sizing, motion-load and thermal evidence, verified multibody/controls/load-transfer/correlation package when required, braking/power-loss/hard-stop analysis, accuracy/calibration plan, cable/sensor interfaces, and performance/safety verification records.
 - Release manifest.
 
 Do not include stale intermediate exports with ambiguous names.

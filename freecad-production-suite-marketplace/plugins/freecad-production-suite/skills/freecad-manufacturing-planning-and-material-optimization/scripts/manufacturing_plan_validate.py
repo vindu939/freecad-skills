@@ -8,6 +8,7 @@ import math
 import sys
 from collections import Counter
 from pathlib import Path
+import re
 
 
 MATURITIES = {"concept", "prototype", "production_candidate", "released"}
@@ -19,6 +20,8 @@ EVIDENCE_TYPES = {
 REQUIRED_EVIDENCE = EVIDENCE_TYPES
 PLACEHOLDERS = {"", "tbd", "unknown", "unassigned", "n/a", "na", "none", "null", "pending", "yyyy-mm-dd", "?"}
 TOLERANCE = 1e-6
+HASH = re.compile(r"^[0-9a-fA-F]{64}$")
+RECORD_STATES = {"template", "fixture_only", "controlled_evidence"}
 
 
 def present(value):
@@ -78,6 +81,11 @@ def validate(data):
     errors, warnings = [], []
     if not isinstance(data, dict):
         return {"verdict": "FAIL", "errors": ["plan root must be an object"], "warnings": [], "metrics": {}}
+    if data.get("schema_version") != "1.1":
+        errors.append("schema_version must be 1.1")
+    record_state = data.get("record_state")
+    if record_state not in RECORD_STATES:
+        errors.append(f"record_state must be one of {sorted(RECORD_STATES)}")
     product = data.get("product")
     if not isinstance(product, dict):
         errors.append("product must be an object")
@@ -93,7 +101,12 @@ def validate(data):
     )
     if product.get("maturity") not in MATURITIES:
         errors.append(f"product.maturity must be one of {sorted(MATURITIES)}")
-    candidate = product.get("maturity") in {"production_candidate", "released"}
+    candidate = (
+        record_state == "controlled_evidence"
+        and product.get("maturity") in {"production_candidate", "released"}
+    )
+    if present(product.get("source_geometry_hash")) and not HASH.fullmatch(str(product.get("source_geometry_hash"))):
+        errors.append("product.source_geometry_hash must be a 64-character SHA-256")
     batch_qty = number(product.get("batch_quantity"), 0, strictly=True)
     annual_qty = number(product.get("annual_quantity"), 0, strictly=True)
     if batch_qty is None:
@@ -186,6 +199,7 @@ def validate(data):
                 "net_part_measure", "kerf_support_loss_measure", "remnant_measure",
                 "other_waste_measure", "measure_unit", "constraints", "artifact",
                 "algorithm_version", "verified_status", "verification_evidence",
+                "planned_input_quantity", "finished_mass_kg",
             ),
             f"layout_plans[{index}]", errors,
         )
@@ -206,6 +220,17 @@ def validate(data):
             errors.append(f"layout_plans[{index}] usable-measure balance does not close")
         if candidate and item.get("verified_status") != "pass":
             errors.append(f"layout_plans[{index}] must have verified_status=pass")
+        planned_input = number(item.get("planned_input_quantity"), 0, strictly=True)
+        layout_finished_mass = number(item.get("finished_mass_kg"), 0)
+        if planned_input is None:
+            errors.append(f"layout_plans[{index}].planned_input_quantity must be positive")
+        material = next((candidate for candidate in materials if candidate.get("id") == item.get("material_id")), None)
+        if layout_finished_mass is None:
+            errors.append(f"layout_plans[{index}].finished_mass_kg must be non-negative")
+        elif material is not None:
+            declared = number(material.get("finished_mass_kg"), 0)
+            if declared is not None and not close(layout_finished_mass, declared):
+                errors.append(f"layout_plans[{index}] finished mass does not reconcile to material balance")
         constraints = item.get("constraints")
         if not isinstance(constraints, dict):
             errors.append(f"layout_plans[{index}].constraints must be an object")
@@ -228,6 +253,11 @@ def validate(data):
         for item in operations
     }
     colors = {item: 0 for item in operation_set}
+    successor_map = {item: [] for item in operation_set}
+    for operation_id, predecessors in predecessor_map.items():
+        for predecessor in predecessors:
+            if predecessor in successor_map:
+                successor_map[predecessor].append(operation_id)
     def visit_operation(item):
         if colors.get(item) == 1:
             errors.append(f"operation predecessor cycle detected at {item}")
@@ -250,7 +280,7 @@ def validate(data):
             (
                 "id", "sequence", "predecessor_ids", "input_state", "output_state",
                 "work_center", "setup_fixture_tooling", "input_quantity", "good_output_quantity",
-                "scrap_quantity", "rework_quantity", "setup_minutes",
+                "scrap_quantity", "rework_quantity", "machine_setup_minutes", "labor_setup_minutes",
                 "machine_cycle_minutes_per_input", "labor_minutes_per_input",
                 "inspection_minutes_per_batch", "rework_minutes_per_unit",
                 "machine_rate_per_hour", "labor_rate_per_hour", "tooling_consumables_cost",
@@ -266,7 +296,8 @@ def validate(data):
         values = {}
         for key in (
             "input_quantity", "good_output_quantity", "scrap_quantity", "rework_quantity",
-            "setup_minutes", "machine_cycle_minutes_per_input", "labor_minutes_per_input",
+            "machine_setup_minutes", "labor_setup_minutes",
+            "machine_cycle_minutes_per_input", "labor_minutes_per_input",
             "inspection_minutes_per_batch", "rework_minutes_per_unit",
             "machine_rate_per_hour", "labor_rate_per_hour", "tooling_consumables_cost",
             "outside_process_cost",
@@ -281,8 +312,17 @@ def validate(data):
             errors.append(f"operations[{index}] quantity balance does not close")
         if values["rework_quantity"] > values["good_output_quantity"]:
             errors.append(f"operations[{index}] rework quantity exceeds good output")
-        machine_minutes = values["setup_minutes"] + values["machine_cycle_minutes_per_input"] * values["input_quantity"] + values["rework_minutes_per_unit"] * values["rework_quantity"]
-        labor_minutes = values["setup_minutes"] + values["labor_minutes_per_input"] * values["input_quantity"] + values["inspection_minutes_per_batch"] + values["rework_minutes_per_unit"] * values["rework_quantity"]
+        if candidate and len(predecessors or []) > 1:
+            errors.append(f"operations[{index}] multiple predecessors require an explicit split/merge transformation")
+        if predecessors and len(predecessors) == 1:
+            predecessor = next((op for op in operations if op.get("id") == predecessors[0]), {})
+            if item.get("input_state") != predecessor.get("output_state"):
+                errors.append(f"operations[{index}] input state does not match predecessor output state")
+            predecessor_good = number(predecessor.get("good_output_quantity"), 0)
+            if predecessor_good is not None and not close(values["input_quantity"], predecessor_good):
+                errors.append(f"operations[{index}] input quantity does not match predecessor good output")
+        machine_minutes = values["machine_setup_minutes"] + values["machine_cycle_minutes_per_input"] * values["input_quantity"] + values["rework_minutes_per_unit"] * values["rework_quantity"]
+        labor_minutes = values["labor_setup_minutes"] + values["labor_minutes_per_input"] * values["input_quantity"] + values["inspection_minutes_per_batch"] + values["rework_minutes_per_unit"] * values["rework_quantity"]
         cost = (
             machine_minutes / 60 * values["machine_rate_per_hour"]
             + labor_minutes / 60 * values["labor_rate_per_hour"]
@@ -298,6 +338,26 @@ def validate(data):
         })
     if candidate and not operations:
         errors.append("production candidate requires a process router")
+    terminal_accepted_quantity = 0.0
+    if candidate and operations:
+        roots = [item for item in operations if not predecessor_map.get(item.get("id"))]
+        terminals = [item for item in operations if not successor_map.get(item.get("id"))]
+        if len(roots) != 1:
+            errors.append("production router must have exactly one root operation")
+        if len(terminals) != 1:
+            errors.append("production router must have exactly one terminal operation")
+        if roots and layouts:
+            planned = sum(number(item.get("planned_input_quantity"), 0) or 0 for item in layouts)
+            root_input = number(roots[0].get("input_quantity"), 0) or 0
+            if not close(planned, root_input):
+                errors.append("root operation input quantity does not reconcile to layout plan")
+        if terminals:
+            terminal = terminals[0]
+            if terminal.get("accepted_output") is not True:
+                errors.append("terminal operation must declare accepted_output=true")
+            terminal_accepted_quantity = number(terminal.get("good_output_quantity"), 0) or 0
+            if not close(terminal_accepted_quantity, batch_qty):
+                errors.append("terminal accepted quantity must equal product batch quantity")
 
     packaging_cost = 0.0
     for index, item in enumerate(packaging):
@@ -371,6 +431,8 @@ def validate(data):
     passed_evidence = set()
     for index, item in enumerate(evidence):
         require(item, ("id", "type", "status", "artifact", "source_hash"), f"release_evidence[{index}]", errors)
+        if present(item.get("source_hash")) and not HASH.fullmatch(str(item.get("source_hash"))):
+            errors.append(f"release_evidence[{index}].source_hash must be a 64-character SHA-256")
         if item.get("type") not in EVIDENCE_TYPES:
             errors.append(f"release_evidence[{index}].type must be one of {sorted(EVIDENCE_TYPES)}")
         if item.get("status") not in {"pass", "fail", "conditional"}:
@@ -390,12 +452,20 @@ def validate(data):
             errors.append(f"approvals[{index}].decision is invalid")
         if item.get("configuration_id") != product.get("configuration_id"):
             errors.append(f"approvals[{index}] configuration does not match product")
-    if candidate and not any(item.get("decision") == "approved" for item in approvals):
-        errors.append("production candidate requires a named approval")
+    if candidate and not any(
+        item.get("decision") == "approved"
+        and item.get("role") == product.get("acceptance_authority_role")
+        and item.get("configuration_id") == product.get("configuration_id")
+        for item in approvals
+    ):
+        errors.append("production candidate requires approval by the configured acceptance authority")
 
     batch_cost = material_cost_total + operation_cost_total + packaging_cost
     return {
-        "verdict": "FAIL" if errors else ("PASS" if candidate else "DRAFT"),
+        "verdict": "FAIL" if errors else (
+            "RELEASED" if candidate and product.get("maturity") == "released"
+            else "PASS" if candidate else "DRAFT"
+        ),
         "errors": errors,
         "warnings": warnings,
         "metrics": {
@@ -407,7 +477,8 @@ def validate(data):
             "disposal_fraction": round(disposal_total / purchased_mass_total, 6) if purchased_mass_total else None,
             "batch_machine_minutes": round(operation_time_total, 6),
             "batch_cost": round(batch_cost, 6),
-            "cost_per_accepted_unit": round(batch_cost / batch_qty, 6) if batch_qty else None,
+            "accepted_batch_quantity": terminal_accepted_quantity if candidate else None,
+            "cost_per_accepted_unit": round(batch_cost / terminal_accepted_quantity, 6) if terminal_accepted_quantity else None,
             "currency": product.get("currency"),
             "operations": operation_metrics,
         },
@@ -433,7 +504,7 @@ def main():
     print(rendered)
     if args.report:
         args.report.write_text(rendered + "\n", encoding="utf-8")
-    return 0 if report["verdict"] in {"PASS", "DRAFT"} else 1
+    return 0 if report["verdict"] in {"PASS", "RELEASED"} else 1
 
 
 if __name__ == "__main__":

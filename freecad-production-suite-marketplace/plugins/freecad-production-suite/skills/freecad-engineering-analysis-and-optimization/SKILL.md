@@ -1,10 +1,11 @@
 ---
 name: freecad-engineering-analysis-and-optimization
 description: Plan, execute, verify, and document production mechanical engineering analyses and parametric optimization around FreeCAD models. Use whenever a user asks for hand calculations, load cases, strength/stiffness, heat transfer, modal response, buckling, fatigue, contact, FreeCAD FEM, CalculiX, Elmer, external solver handoff, mesh convergence, solver-result review, test correlation, sensitivity, DOE, Pareto tradeoffs, robust design, topology or dimensional optimization, or analysis evidence for design release. Solver output alone is never approval.
-compatibility: Codex and Claude Code; FreeCAD 1.1.2 is recommended for native FEM workflows. CalculiX, Elmer, meshers, or external solvers must be installed separately when the chosen analysis requires them.
 ---
 
 # FreeCAD Engineering Analysis and Optimization
+
+Runtime compatibility: Codex and Claude Code; FreeCAD 1.1.2 is recommended for native FEM workflows. CalculiX, Elmer, meshers, or external solvers must be installed separately when the chosen analysis requires them.
 
 Build an auditable argument that the design meets named requirements over controlled configurations and load cases. Treat simulation as one source of evidence: a plausible contour plot is not verification, validation, or release authorization.
 
@@ -57,6 +58,7 @@ Create an analytical model where the physics permits:
 State assumptions and domains of validity. Compare analytical predictions with FEM at representative regions away from singularities. Investigate disagreement; do not tune unknown inputs merely to force agreement.
 
 Read `references/verification-validation.md` for evidence grading and `references/fatigue-and-allowables.md` when life or material strength governs.
+Read `references/dynamics-vibration-and-shock.md` for modal, harmonic, random, shock, transient and robot-load handoff requirements.
 
 ## Select physics and solver deliberately
 
@@ -65,6 +67,7 @@ Use `references/freecad-fem-and-solvers.md` to choose the implementation.
 - Use CalculiX through FreeCAD FEM primarily for supported structural and thermomechanical work.
 - Use Elmer through FreeCAD FEM for supported thermal, electromagnetic, flow, and coupled equations.
 - Use an external solver when the required formulation, material model, contact, fracture, rotor dynamics, random vibration, fatigue, or qualification method is not adequately exposed or verified in FreeCAD.
+- Use `../freecad-robot-motion-dynamics-and-validation/SKILL.md` for force-driven robot multibody/contact/actuator/control response. Transfer its verified interface loads into FEA with controlled frames, signs, units, time/event IDs and hashes.
 - Record exported geometry/mesh hashes, solver decks, versions, options, conversion steps, and result files so the external handoff is reproducible.
 
 Confirm that the selected solver, element, integration, nonlinear controls, and result recovery support the intended physics. A solver’s ability to run is not evidence that its formulation is appropriate.
@@ -129,6 +132,8 @@ Check steady and transient extremes, power duty, convection/radiation/contact re
 
 Check rigid-body modes, mass participation, frequency range, preload/contact state, boundary sensitivity, and mode-shape plausibility. A frequency margin alone does not predict response; use harmonic, transient, response-spectrum, shock, or random-vibration methods when excitation amplitude matters.
 
+For release-driving response, require physics-specific verification: modal effective-mass/participation and extraction range; damping provenance; harmonic frequency resolution; random PSD units/integration/statistical peak basis; transient time-step/integrator sensitivity; shock pulse/SRS reconstruction; and energy/constraint checks appropriate to the method. Do not reuse a static mesh-convergence statement as proof that a transient, contact, modal, or fatigue quantity converged.
+
 ### Buckling
 
 Use eigenvalue buckling only as screening. Release evidence for sensitive structures should include credible imperfections, nonlinear geometry, material response, contact, and residual stress as applicable. Report the imperfection basis and post-buckling acceptance.
@@ -148,6 +153,13 @@ Compare like-for-like observables with predeclared tolerances. When correlation 
 ## Optimize only a verified model
 
 Copy `assets/optimization-study.template.json` and read `references/optimization.md`.
+
+The template returns `DRAFT`. A selection becomes a passing controlled study only
+when its candidate resolves in the result table, every variable/objective/constraint
+value is finite, constraints are feasible, objective deltas from the baseline are
+explicit, robustness is quantified, and authoritative rebuild, fine-mesh,
+analytical, and DFM confirmation evidence is hash- and configuration-bound.
+Status strings alone cannot pass.
 
 1. Freeze requirements and identify hard constraints, objectives, nuisance variables, and manufacturing bounds.
 2. Choose stable FreeCAD parameters; prevent invalid topology and preserve interfaces, datums, minimum features, stock/process rules, and supplier envelopes.

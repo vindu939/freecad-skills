@@ -1,10 +1,11 @@
 ---
 name: freecad-dfm-review
 description: Review FreeCAD or neutral mechanical part and assembly definitions for design-for-manufacturing, design-for-assembly/service, and inspection, then propose traceable corrections. Use for CNC milling or turning, sheet metal, additive, molding, casting/forging, supplier review, tolerance/finish rationalization, tooling/access/workholding, fastener and assembly access, part-count/orientation reduction, serviceability, feature feasibility, process selection, cost-risk reduction, or pre-release DFM/DFA signoff.
-compatibility: Codex and Claude Code; FreeCAD 1.1.2 is recommended for native-model inspection, while neutral-file reviews can be performed without it.
 ---
 
 # FreeCAD DFM Review
+
+Runtime compatibility: Codex and Claude Code; FreeCAD 1.1.2 is recommended for native-model inspection, while neutral-file reviews can be performed without it.
 
 Review the part against a named manufacturing route, quantity, material, supplier/machine capability, and inspection plan. Never describe geometry as universally manufacturable.
 
@@ -23,6 +24,8 @@ Require or explicitly mark unknown:
 If the process is undecided, compare candidate processes and recommend a route; do not apply every process’s rules to one model.
 
 This skill establishes feasibility and cost-risk findings. Invoke `../freecad-manufacturing-planning-and-material-optimization/SKILL.md` when the work requires a controlled production router, quantitative material utilization, nesting/cut/build optimization, cycle time, yield/rework, cost roll-up, remnant handling, packaging, or process break-even analysis.
+
+Invoke `../freecad-tolerance-metrology-and-process-capability/SKILL.md` when a release claim depends on a fit, CTQ, Cp/Cpk/Pp/Ppk, supplier capability, measurement uncertainty, guard band, compensation map, or FAI/control plan. Invoke `../freecad-additive-manufacturing-engineering/SKILL.md` for any production additive route; the short additive checklist here is only a DFM screening layer.
 
 Read:
 
@@ -81,6 +84,8 @@ For every tight tolerance or finish:
 4. Confirm it can be measured with adequate uncertainty and access.
 5. Include the requirement in the tolerance stack.
 6. Relax or localize it when function does not justify cost.
+
+Do not infer production capability from nominal machine accuracy, a vendor design guide, or a single successful build. Route quantified capability and conformity decisions to the tolerance skill.
 
 Do not infer tolerance from decimal places unless the governing drawing practice explicitly makes that rule. Do not put a blanket tight tolerance on the entire part.
 

@@ -1,10 +1,11 @@
 ---
 name: freecad-assembly-engineering
-description: Design, structure, test, document, and release FreeCAD mechanical assemblies and mechanisms. Use for part-to-subassembly-to-top-assembly architecture, native FreeCAD Assembly workbench, App::Link components, rigid or flexible subassemblies, joints and degrees of freedom, BOMs and configurations, fastener joints, tolerance stacks and fits, collision or swept-motion checks, ECAD–MCAD integration, exploded views, assembly drawings, installation/service sequences, mass properties, or assembly release validation.
-compatibility: Codex and Claude Code; Python 3.10+ for contract checks and FreeCAD 1.1.2 for native Assembly, motion, and geometry verification.
+description: Design, structure, test, document, and release FreeCAD mechanical assemblies and mechanisms. Use for part-to-subassembly-to-top-assembly architecture, native FreeCAD Assembly, App::Link components, rigid/flexible subassemblies, joints and DOF, BOM/configurations, fastener joints, tolerance stacks, collision/swept-motion checks, ECAD–MCAD integration, sequence feasibility, mass properties, or assembly release validation. Route rendered animations, exploded tutorials, and work-instruction media to the companion visualization skill.
 ---
 
 # FreeCAD Assembly Engineering
+
+Runtime compatibility: Codex and Claude Code; Python 3.10+ for contract checks and FreeCAD 1.1.2 for native Assembly, motion, and geometry verification.
 
 Build an assembly as a controlled product structure, not a pile of positioned solids. A solver success proves only that a nominal constraint system solved. It does not prove physical fit, strength, preload, tolerance closure, collision-free motion, installability, serviceability, or an accurate procurement BOM.
 
@@ -16,7 +17,7 @@ Read:
 - `references/assembly-verification.md` for joints, fits, motion, mass, and test evidence.
 - `references/bom-exploded-and-release.md` for product structure, BOM, sequence, drawings, and release.
 
-Use `../freecad-component-sourcing/SKILL.md` before admitting downloaded, standardized, servo, actuator, PCB, or supplier components. Invoke `../freecad-robotics-mechanism-engineering/SKILL.md` for powered axes or robot mechanisms, and `../freecad-production-bom-and-configuration/SKILL.md` when the product needs manufacturing, as-built, or service BOM control. Copy `assets/assembly-contract.json`, `assets/interface-fit-register.csv`, and `assets/assembly-sequence.md` into the project.
+Use `../freecad-component-sourcing/SKILL.md` before admitting downloaded, standardized, servo, actuator, PCB, or supplier components. Invoke `../freecad-robotics-mechanism-engineering/SKILL.md` for powered axes or robot mechanisms, `../freecad-robot-motion-dynamics-and-validation/SKILL.md` when force-driven dynamics or controls response matters, `../freecad-tolerance-metrology-and-process-capability/SKILL.md` for production fits/CTQs, `../freecad-production-bom-and-configuration/SKILL.md` for manufacturing/as-built/service BOM control, and `../freecad-assembly-visualization-and-work-instructions/SKILL.md` for animation, exploded TechDraw, or tutorial deliverables. Copy `assets/assembly-contract.json`, `assets/interface-fit-register.csv`, and `assets/assembly-sequence.md` into the project.
 
 ## Gate 1 — Freeze the assembly contract
 
@@ -94,7 +95,7 @@ For every released configuration and relevant mechanism pose:
 
 Declare sample step size and adaptive-refinement rule. Discrete frames can miss a collision; use analytical or adaptively refined sweeps for critical pairs. Intentional contact must be pair-specific and documented, never globally ignored.
 
-FreeCAD’s native motion simulation is pose generation/animation, not dynamics or collision certification. Use structural/dynamics tools and physical tests where loads, contact, impact, or safety require them.
+FreeCAD’s native Create Simulation is prescribed pose generation/animation, not dynamics or collision certification. Use the robot dynamics skill and physical tests where loads, contact, impact, actuator/control response, or safety require them. Use the visualization skill for deterministic frame capture and tutorial media.
 
 ## Gate 6 — Verify assembly and service sequence
 
@@ -109,7 +110,7 @@ Create ordered assembly and disassembly/service steps with:
 - Inspection checkpoints and rework limits.
 - Replaceable items, connector/cable handling, and prohibited force paths.
 
-Verify each path against the actual non-exploded product geometry. Preserve design placements; store exploded transforms as a separate view state.
+Verify each path against the actual non-exploded product geometry. Preserve design placements; store exploded transforms as a separate view state. When producing released manuals, route the approved occurrence/BOM/sequence records to the visualization skill and require source hashes, frame/media manifests, TechDraw callout reconciliation, and visual QA.
 
 ## Gate 7 — Reconcile BOM, properties, and configurations
 

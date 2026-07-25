@@ -1,10 +1,11 @@
 ---
 name: freecad-manufacturing-planning-and-material-optimization
 description: Turn FreeCAD parts and assemblies into quantitative manufacturing plans that minimize material waste and total production cost without weakening engineering requirements. Use for process routers, make/buy and process selection, stock-size optimization, sheet or plate nesting, bar/tube cut plans, machining buy-to-fly, additive build packing and supports, yield/scrap/rework, remnant reuse, cycle and setup time, batch economics, packaging/logistics, break-even analysis, or production material/cost reporting.
-compatibility: Codex and Claude Code; Python 3.10+ for deterministic plan validation. FreeCAD is required only when geometry, CAM stock, Path operations, or measured part properties must be inspected.
 ---
 
 # FreeCAD Manufacturing Planning and Material Optimization
+
+Runtime compatibility: Codex and Claude Code; Python 3.10+ for deterministic plan validation. FreeCAD is required only when geometry, CAM stock, Path operations, or measured part properties must be inspected.
 
 Optimize the complete production route, not a single attractive utilization percentage. A tight nest can increase heat distortion, handling, common-line risk, or inspection failures. A near-net blank can reduce chips yet increase supplier lead time, minimum order, or datum uncertainty.
 
@@ -16,6 +17,11 @@ Read:
 - `references/router-cost-and-production-risk.md` for process routers, cycle/cost models, capacity, quality loss, packaging, alternatives, and release evidence.
 
 Copy `assets/manufacturing-plan.json` and `assets/material-yield-register.csv` into the project. Populate the JSON authority record and run `scripts/manufacturing_plan_validate.py`.
+
+The template returns `DRAFT`. Production plans must conserve input/good/scrap
+quantity and state across the router, reconcile layout inputs and finished mass,
+declare separate machine/labor setup time, end in one accepted terminal batch equal
+to the product batch quantity, and calculate cost per accepted unit.
 
 Sentinel policy: use JSON `null` only for fields the schema explicitly permits to be absent. Values such as `TBD`, `unknown`, `N/A`, `none`, `pending`, `?`, and placeholder dates never satisfy a required field. An untouched template is expected to fail until controlled values replace its placeholders.
 

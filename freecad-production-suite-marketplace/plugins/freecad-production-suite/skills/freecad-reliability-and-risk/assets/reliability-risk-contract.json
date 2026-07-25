@@ -1,5 +1,6 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
+  "record_state": "template",
   "product": {
     "part_number": "ROBOT-001",
     "revision": "A",
@@ -8,7 +9,8 @@
     "intended_use": "industrial pick-and-place mechanism",
     "foreseeable_misuse": ["maintenance with stored gravitational energy"],
     "lifecycle_stages": ["transport", "installation", "operation", "recovery", "maintenance", "decommissioning"],
-    "acceptance_authority_role": "product safety and reliability authority"
+    "acceptance_authority_role": "product safety and reliability authority",
+    "residual_risk_authority_roles": ["product safety authority"]
   },
   "method": {
     "identifier": "ORG-FMEA-RISK-001",
@@ -57,6 +59,8 @@
       "detection": 3,
       "rpn": 60,
       "rating_rationale": "ORG-FMEA-RISK-001 worksheet FM-BRAKE-NO-APPLY",
+      "classification_basis": "safety classification reviewed against HZ-GRAVITY-DROP",
+      "classified_by": "product safety engineer",
       "hazard_ids": ["HZ-GRAVITY-DROP"],
       "requirement_ids": ["REQ-SAFE-HOLD-001"],
       "verification_ids": ["TEST-POWERLOSS-001"],
@@ -77,6 +81,14 @@
       "residual_risk_approval_id": "RRA-001"
     }
   ],
+  "hazard_analysis": {
+    "applicable": true,
+    "method": "controlled product hazard analysis procedure",
+    "lifecycle_stages_reviewed": ["transport", "installation", "operation", "recovery", "maintenance", "decommissioning"],
+    "approved_by": "A. Safety",
+    "approved_by_role": "product safety authority",
+    "approval_date": "2026-07-24"
+  },
   "risk_reduction_measures": [
     {
       "id": "RM-BRAKE",
@@ -101,6 +113,16 @@
       "post_occurrence": 1,
       "post_detection": 2,
       "post_rpn": 20
+    }
+  ],
+  "coverage_exclusions": [
+    {
+      "id": "EXC-PROC-BRAKE-INSTALL",
+      "kind": "process_step",
+      "target_id": "PROC-BRAKE-INSTALL",
+      "rationale": "Example fixture only; replace with a PFMEA record before real release",
+      "approved_by": "manufacturing quality authority",
+      "approval_date": "2026-07-24"
     }
   ],
   "life_evidence": [
@@ -135,17 +157,18 @@
     "open_change_impacts": []
   },
   "release_evidence": [
-    {"type": "scope_and_functions", "artifact": "FUNCTIONS-001", "status": "pass"},
-    {"type": "fmea", "artifact": "FMEA-001", "status": "pass"},
-    {"type": "hazard_analysis", "artifact": "HAZARDS-001", "status": "pass"},
-    {"type": "life_reliability", "artifact": "REPORT-LIFE-001", "status": "pass"},
-    {"type": "action_closure", "artifact": "ACTIONS-001", "status": "pass"},
-    {"type": "change_impact", "artifact": "CHANGE-IMPACT-001", "status": "pass"}
+    {"type": "scope_and_functions", "artifact": "FUNCTIONS-001", "source_hash": "1111111111111111111111111111111111111111111111111111111111111111", "configurations": ["PAYLOAD-5KG"], "status": "pass"},
+    {"type": "fmea", "artifact": "FMEA-001", "source_hash": "2222222222222222222222222222222222222222222222222222222222222222", "configurations": ["PAYLOAD-5KG"], "status": "pass"},
+    {"type": "hazard_analysis", "artifact": "HAZARDS-001", "source_hash": "3333333333333333333333333333333333333333333333333333333333333333", "configurations": ["PAYLOAD-5KG"], "status": "pass"},
+    {"type": "life_reliability", "artifact": "REPORT-LIFE-001", "source_hash": "4444444444444444444444444444444444444444444444444444444444444444", "configurations": ["PAYLOAD-5KG"], "status": "pass"},
+    {"type": "action_closure", "artifact": "ACTIONS-001", "source_hash": "5555555555555555555555555555555555555555555555555555555555555555", "configurations": ["PAYLOAD-5KG"], "status": "pass"},
+    {"type": "change_impact", "artifact": "CHANGE-IMPACT-001", "source_hash": "6666666666666666666666666666666666666666666666666666666666666666", "configurations": ["PAYLOAD-5KG"], "status": "pass"}
   ],
   "approvals": [
     {
       "approver": "A. Authority",
       "role": "product safety and reliability authority",
+      "configurations": ["PAYLOAD-5KG"],
       "date": "2026-07-24",
       "scope": "ROBOT-001 rev A; PAYLOAD-5KG production candidate",
       "decision": "approved"

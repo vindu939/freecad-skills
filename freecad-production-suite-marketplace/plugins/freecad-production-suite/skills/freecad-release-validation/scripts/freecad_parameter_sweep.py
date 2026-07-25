@@ -2,10 +2,15 @@
 
 Case file example:
 {
-  "coverage": {"kind": "finite", "definition": "Approved sizes 80, 100, 120 mm"},
+  "coverage": {
+    "kind": "finite_exhaustive",
+    "definition": "Every member of approved size set 80, 100, 120 mm",
+    "declared_case_names": ["size-80", "size-100", "size-120"]
+  },
   "cases": [
     {
-      "name": "minimum",
+      "name": "size-80",
+      "case_type": "release",
       "set": {"Parameters.B2": "80 mm"},
       "expected": {
         "audit_status": "PASS",
@@ -33,9 +38,15 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import FreeCAD as App
+try:
+    import FreeCAD as App
+except ImportError:  # Allows schema/unit tests outside a FreeCAD runtime.
+    App = None
 
-from freecad_model_audit import audit_document, file_sha256, software_versions
+try:
+    from freecad_model_audit import audit_document, file_sha256, software_versions
+except ImportError:  # Loaded lazily by the FreeCAD CLI in production.
+    audit_document = file_sha256 = software_versions = None
 
 
 def script_argv() -> list[str]:
@@ -72,13 +83,55 @@ def load_cases(path: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
         if case["name"] in names:
             raise ValueError(f"Duplicate case name: {case['name']!r}")
         names.add(case["name"])
-        if not isinstance(case.get("set", {}), dict):
+        if case.get("case_type") not in {"release", "negative_regression"}:
+            raise ValueError(
+                f"Case {case['name']!r} needs case_type release or negative_regression"
+            )
+        if not isinstance(case.get("set"), dict) or not case.get("set"):
             raise ValueError(f"Case {case['name']!r} has invalid 'set' mapping")
-        if not isinstance(case.get("expected", {}), dict):
+        if not isinstance(case.get("expected"), dict) or not case.get("expected"):
             raise ValueError(f"Case {case['name']!r} has invalid 'expected' mapping")
+        if case["case_type"] == "release":
+            expected = case["expected"]
+            if "audit_status" not in expected:
+                raise ValueError(
+                    f"Release case {case['name']!r} requires expected.audit_status"
+                )
+            target = expected.get("target")
+            critical = {
+                "solid_count", "volume_mm3", "area_mm2", "bounding_box_mm"
+            }
+            if not isinstance(target, dict) or not critical.intersection(target):
+                raise ValueError(
+                    f"Release case {case['name']!r} requires quantitative target assertions"
+                )
     coverage = data.get("coverage", {})
     if not isinstance(coverage, dict):
         raise ValueError("'coverage' must be an object")
+    kind = coverage.get("kind")
+    if kind not in {"finite_exhaustive", "sampled"}:
+        raise ValueError(
+            "coverage.kind must be finite_exhaustive or sampled"
+        )
+    if not isinstance(coverage.get("definition"), str) or not coverage["definition"].strip():
+        raise ValueError("coverage.definition must be a controlled non-empty statement")
+    release_names = {
+        case["name"] for case in cases if case["case_type"] == "release"
+    }
+    if not release_names:
+        raise ValueError("At least one release case is required")
+    if kind == "finite_exhaustive":
+        declared = coverage.get("declared_case_names")
+        if not isinstance(declared, list) or set(declared) != release_names or len(declared) != len(release_names):
+            raise ValueError(
+                "finite_exhaustive declared_case_names must exactly match release cases"
+            )
+    else:
+        for field in ("sampling_method", "seed", "domain", "limitations"):
+            if field not in coverage or coverage[field] in (None, "", [], {}):
+                raise ValueError(f"sampled coverage requires coverage.{field}")
+        if not isinstance(coverage.get("seed"), int) or isinstance(coverage.get("seed"), bool):
+            raise ValueError("coverage.seed must be an integer")
     return cases, coverage
 
 
@@ -193,13 +246,22 @@ def write_checkpoint(
     results: list[dict[str, Any]],
 ) -> dict[str, Any]:
     failed = sum(result["status"] != "PASS" for result in results)
+    completed = len(results) >= case_count
+    if not completed:
+        overall_status = "IN_PROGRESS"
+    elif failed:
+        overall_status = "FAIL"
+    elif coverage.get("kind") == "finite_exhaustive":
+        overall_status = "FINITE_EXHAUSTIVE_PASS"
+    else:
+        overall_status = "SAMPLED_PASS"
     payload = {
-        "status": "IN_PROGRESS"
-        if len(results) < case_count
-        else ("PASS" if failed == 0 else "FAIL"),
+        "status": overall_status,
         "source": source,
         "source_sha256": source_sha256,
-        "software": software_versions(),
+        "software": software_versions() if software_versions is not None else {
+            "runtime": "schema-test-only"
+        },
         "coverage": coverage,
         "case_count": case_count,
         "completed_case_count": len(results),
@@ -221,6 +283,10 @@ def write_checkpoint(
 def main() -> int:
     args = parse_args()
     try:
+        if App is None or any(
+            item is None for item in (audit_document, file_sha256, software_versions)
+        ):
+            raise RuntimeError("run this script inside the supported FreeCAD runtime")
         input_path = str(Path(args.input).expanduser().resolve())
         cases, coverage = load_cases(args.cases)
         output_path = Path(args.output).expanduser().resolve()

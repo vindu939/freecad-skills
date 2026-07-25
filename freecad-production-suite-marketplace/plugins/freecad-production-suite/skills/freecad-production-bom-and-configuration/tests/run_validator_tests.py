@@ -21,7 +21,8 @@ def effectivity():
 
 def valid_contract():
     return {
-        "schema_version": "1.0",
+        "schema_version": "1.1",
+        "record_state": "controlled_evidence",
         "product": {
             "part_number": "ASM-100", "revision": "A", "name": "robot module",
             "lifecycle_state": "production_candidate", "owner": "robotics engineering",
@@ -177,6 +178,15 @@ def add_substitute(data):
 base = valid_contract()
 expect(base, "PASS")
 assert base["product"]["currency"] == "USD"
+report = MODULE.validate(base)
+assert report["metrics"]["configured_cost_by_configuration"]["BASE"] == 195.0, report
+
+case = copy.deepcopy(base)
+case["occurrences"][1]["quantity"] = 10
+case["occurrences"][3]["quantity"] = 10
+report = MODULE.validate(case)
+assert report["verdict"] == "PASS", report
+assert report["metrics"]["configured_cost_by_configuration"]["BASE"] == 1275.0, report
 
 case = copy.deepcopy(base)
 case["occurrences"][0]["parent_id"] = "E-SERVO"
@@ -210,6 +220,11 @@ expect(case, "FAIL", "known definition")
 case = copy.deepcopy(base)
 case["cost_records"][1]["currency"] = "EUR"
 expect(case, "FAIL", "differs from product currency")
+
+case = copy.deepcopy(base)
+case["cost_records"][1]["valid_from"] = "2026-01-01"
+case["cost_records"][1]["valid_to"] = "2026-07-23"
+expect(case, "FAIL", "cost_basis_date")
 
 case = copy.deepcopy(base)
 case["as_built_units"][0]["installed_items"][0]["serial"] = None
@@ -266,6 +281,18 @@ expect(case, "FAIL", "checksum")
 case = copy.deepcopy(base)
 case["reconciliations"][1]["status"] = "conditional"
 expect(case, "FAIL", "requires passing")
+
+case = copy.deepcopy(base)
+case["source_systems"][0]["source_hash"] = "not-a-hash"
+expect(case, "FAIL", "source_hash")
+
+case = copy.deepcopy(base)
+case["reconciliations"][0]["source_hash"] = "not-a-hash"
+expect(case, "FAIL", "source_hash")
+
+case = copy.deepcopy(base)
+case["approvals"][0]["role"] = "designer"
+expect(case, "FAIL", "acceptance-authority")
 
 case = copy.deepcopy(base)
 case["approvals"] = ["approved"]

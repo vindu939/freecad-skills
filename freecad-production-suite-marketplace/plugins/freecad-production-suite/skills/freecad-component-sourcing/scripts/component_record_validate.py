@@ -9,6 +9,7 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -21,6 +22,7 @@ AUTHORITIES = {"reference", "envelope", "interface-verified", "release-candidate
 APPROVALS = {"reference_only", "conditional", "approved_release_candidate", "rejected"}
 REDISTRIBUTION = {"permitted", "conditional", "prohibited", "unresolved"}
 SENTINELS = {"", "tbd", "unknown", "unassigned", "n/a", "na", "none", "null", "pending", "xxx", "?", "yyyy-mm-dd"}
+RECORD_STATES = {"template", "fixture_only", "controlled_evidence"}
 
 
 def present(value):
@@ -61,12 +63,23 @@ def valid_iso_date(value):
         return False
 
 
+def finite(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
 def validate(data, source_file=None):
     errors = []
     warnings = []
+    if not isinstance(data, dict):
+        return {"verdict": "FAIL", "errors": ["record root must be an object"], "warnings": []}
+    if data.get("schema_version") != "1.1":
+        errors.append("schema_version must be 1.1")
+    record_state = data.get("record_state")
+    if record_state not in RECORD_STATES:
+        errors.append(f"record_state must be one of {sorted(RECORD_STATES)}")
 
     for path in (
-        "schema_version", "component_id", "component_class", "description",
+        "schema_version", "record_state", "component_id", "component_class", "description",
         "source.source_type", "source.publisher", "source.url_or_controlled_path",
         "source.accessed_at", "source.file_sha256", "source.license_or_terms_url",
         "source.redistribution", "geometry.units", "geometry.representation",
@@ -137,7 +150,10 @@ def validate(data, source_file=None):
         else:
             errors.append("ECAD coordinate_transform must be a structured object")
 
-    release_claim = authority == "release-candidate" or approval == "approved_release_candidate"
+    release_claim = (
+        record_state == "controlled_evidence"
+        and (authority == "release-candidate" or approval == "approved_release_candidate")
+    )
     evidence = get(data, "approval.evidence")
     verified = get(data, "geometry.verified_dimensions")
     if approval == "approved_release_candidate" and authority != "release-candidate":
@@ -157,15 +173,64 @@ def validate(data, source_file=None):
             errors.append("release candidate requires permitted redistribution or an approved conditional exception")
         if not meaningful_list(verified):
             errors.append("release candidate requires verified critical dimensions")
+        else:
+            for index, dimension in enumerate(verified):
+                if not isinstance(dimension, dict):
+                    errors.append(f"geometry.verified_dimensions[{index}] must be an object")
+                    continue
+                for key in (
+                    "name", "nominal", "unit", "tolerance_plus", "tolerance_minus",
+                    "measured", "method", "evidence_sha256",
+                ):
+                    if not present(dimension.get(key)):
+                        errors.append(f"geometry.verified_dimensions[{index}].{key} is required")
+                for key in ("nominal", "tolerance_plus", "tolerance_minus", "measured"):
+                    if not finite(dimension.get(key)):
+                        errors.append(f"geometry.verified_dimensions[{index}].{key} must be finite numeric")
+                if present(dimension.get("evidence_sha256")) and not SHA256.fullmatch(str(dimension["evidence_sha256"])):
+                    errors.append(f"geometry.verified_dimensions[{index}].evidence_sha256 must be a SHA-256")
         if not meaningful_list(evidence):
             errors.append("release candidate requires approval evidence")
+        else:
+            for index, item in enumerate(evidence):
+                if not isinstance(item, dict) or not all(
+                    present(item.get(key)) for key in ("id", "type", "sha256", "status")
+                ):
+                    errors.append(f"approval.evidence[{index}] requires id, type, sha256, and status")
+                elif not SHA256.fullmatch(str(item.get("sha256"))):
+                    errors.append(f"approval.evidence[{index}].sha256 must be a SHA-256")
+                elif item.get("status") != "pass":
+                    errors.append(f"approval.evidence[{index}].status must be pass")
         if not present(get(data, "approval.approver")) or not present(get(data, "approval.date")):
             errors.append("release candidate requires approver and approval date")
+        if not valid_iso_date(get(data, "approval.date")):
+            errors.append("approval.date must be an ISO date")
+        if get(data, "approval.approver_role") != get(data, "approval.acceptance_authority_role"):
+            errors.append("approval approver role must match acceptance authority")
+        if get(data, "approval.configuration") != get(data, "configuration"):
+            errors.append("approval configuration must match component configuration")
+        mass = get(data, "geometry.mass_properties")
+        if not isinstance(mass, dict):
+            errors.append("release candidate requires geometry.mass_properties")
+        else:
+            for key in ("mass_kg", "center_of_gravity_mm", "inertia_kg_m2", "source_sha256"):
+                if not present(mass.get(key)):
+                    errors.append(f"geometry.mass_properties.{key} is required")
+            if not finite(mass.get("mass_kg")) or mass.get("mass_kg", -1) <= 0:
+                errors.append("geometry.mass_properties.mass_kg must be positive finite")
+            for key in ("center_of_gravity_mm", "inertia_kg_m2"):
+                values = mass.get(key)
+                if not isinstance(values, list) or not values or any(not finite(value) for value in values):
+                    errors.append(f"geometry.mass_properties.{key} must be finite numeric values")
+            if present(mass.get("source_sha256")) and not SHA256.fullmatch(str(mass["source_sha256"])):
+                errors.append("geometry.mass_properties.source_sha256 must be a SHA-256")
 
     if source_file:
         actual = hashlib.sha256(Path(source_file).read_bytes()).hexdigest()
         if str(digest).lower() != actual.lower():
             errors.append(f"source file SHA-256 mismatch: expected {digest}, got {actual}")
+    elif release_claim:
+        errors.append("release candidate requires --source-file for SHA-256 verification")
     elif present(digest):
         warnings.append("source file not supplied; recorded SHA-256 was syntax-checked only")
 
@@ -176,7 +241,15 @@ def validate(data, source_file=None):
     if source_type in {"curated_community", "uncontrolled_community"} and authority != "reference":
         warnings.append("non-primary source authority requires explicit controlling-drawing verification")
 
-    return {"verdict": "PASS" if not errors else "FAIL", "errors": errors, "warnings": warnings}
+    if errors:
+        verdict = "FAIL"
+    elif record_state != "controlled_evidence":
+        verdict = "DRAFT"
+    elif approval == "approved_release_candidate":
+        verdict = "PASS"
+    else:
+        verdict = "CONDITIONAL"
+    return {"verdict": verdict, "errors": errors, "warnings": warnings}
 
 
 def main():

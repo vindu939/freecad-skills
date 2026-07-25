@@ -34,6 +34,45 @@ SHA256 = re.compile(r"^[0-9a-fA-F]{64}$")
 DEFAULT_MAX_REACTION_BALANCE_LIMIT_PERCENT = 2.0
 DEFAULT_MAX_ANALYTICAL_COMPARISON_ACCEPTANCE_PERCENT = 20.0
 DEFAULT_MAX_CONVERGENCE_ACCEPTANCE_PERCENT = 5.0
+TYPE_SPECIFIC_VERIFICATION = {
+    "modal": (
+        "frequency_range",
+        "mode_count",
+        "effective_mass_participation",
+        "rigid_body_mode_disposition",
+    ),
+    "harmonic": (
+        "frequency_range",
+        "frequency_step_sensitivity",
+        "damping_source",
+        "response_quantity",
+    ),
+    "random_vibration": (
+        "psd_definition",
+        "frequency_range",
+        "damping_source",
+        "statistical_basis",
+        "integration_check",
+    ),
+    "transient": (
+        "time_history_source",
+        "time_step_sensitivity",
+        "integrator",
+        "energy_or_momentum_check",
+    ),
+    "fatigue": (
+        "load_spectrum",
+        "cycle_counting_method",
+        "material_curve_source",
+        "mean_stress_method",
+        "scatter_or_reliability_basis",
+    ),
+    "buckling": (
+        "imperfection_basis",
+        "eigenvalue_or_nonlinear_method",
+        "load_factor_interpretation",
+    ),
+}
 
 
 def valid_date(value):
@@ -191,6 +230,15 @@ def validate(data):
     bcs = object_list(data, "boundary_conditions", errors)
     cases = object_list(data, "analysis_cases", errors)
     actions = object_list(data, "open_actions", errors)
+    for key, values in (
+        ("requirements", requirements),
+        ("materials", materials),
+        ("load_cases", load_cases),
+        ("boundary_conditions", bcs),
+        ("analysis_cases", cases),
+    ):
+        if not values:
+            errors.append(f"{key} must contain at least one controlled record")
     req_ids = unique_ids(requirements, "requirements", errors)
     idealization_ids = unique_ids(idealizations, "geometry_idealizations", errors)
     material_ids = unique_ids(materials, "materials", errors)
@@ -265,6 +313,8 @@ def validate(data):
 
     any_case_fail = False
     any_case_conditional = False
+    release_case_verdicts = []
+    globally_covered_requirements = set()
     for index, case in enumerate(cases):
         prefix = f"analysis_cases[{index}]"
         require_fields(case, ("id", "analysis_type", "release_driving", "solver", "load_case_ids", "material_ids", "idealization_ids", "boundary_condition_ids", "element_formulation", "mesh", "verification", "results", "verdict"), prefix, errors)
@@ -276,6 +326,8 @@ def validate(data):
             errors.append(f"{prefix}.verdict must be one of {sorted(CASE_VERDICTS)}")
         any_case_fail |= case.get("verdict") == "FAIL"
         any_case_conditional |= case.get("verdict") == "CONDITIONAL"
+        if case.get("release_driving") is True:
+            release_case_verdicts.append(case.get("verdict"))
         solver = case.get("solver")
         if isinstance(solver, dict):
             require_fields(solver, ("name", "version", "interface"), f"{prefix}.solver", errors)
@@ -305,6 +357,22 @@ def validate(data):
             verification = {}
             verification_ok = False
         require_fields(verification, ("solver_log", "warnings_disposition", "reaction_balance_percent", "reaction_balance_limit_percent", "energy_balance", "analytical_comparison", "mesh_convergence", "convergence_acceptance_percent", "singularities"), f"{prefix}.verification", errors)
+        type_specific_fields = TYPE_SPECIFIC_VERIFICATION.get(case.get("analysis_type"))
+        if type_specific_fields:
+            type_specific = verification.get("type_specific")
+            if not isinstance(type_specific, dict):
+                errors.append(
+                    f"{prefix}.verification.type_specific must be an object "
+                    f"for {case.get('analysis_type')} analysis"
+                )
+                verification_ok = False
+            else:
+                require_fields(
+                    type_specific,
+                    type_specific_fields,
+                    f"{prefix}.verification.type_specific",
+                    errors,
+                )
         balance = verification.get("reaction_balance_percent")
         balance_limit = verification.get("reaction_balance_limit_percent")
         if not all(isinstance(value, (int, float)) and math.isfinite(value) and value >= 0 for value in (balance, balance_limit)):
@@ -409,6 +477,7 @@ def validate(data):
                     criteria_ok = False
                     continue
                 covered.add(result.get("requirement_id"))
+                globally_covered_requirements.add(result.get("requirement_id"))
                 if present(result.get("quantity")):
                     result_quantities.add(result.get("quantity"))
                 acceptance = requirement.get("acceptance", {})
@@ -454,6 +523,26 @@ def validate(data):
         if case.get("verdict") == "PASS" and not criteria_ok:
             errors.append(f"{prefix} PASS is inconsistent with result criteria")
 
+    requirements_without_loads = sorted(
+        req_ids
+        - {
+            requirement_id
+            for load_case in load_cases
+            for requirement_id in load_case.get("requirement_ids", [])
+        }
+    )
+    if requirements_without_loads:
+        errors.append(
+            "requirements are not assigned to any load case: "
+            f"{requirements_without_loads}"
+        )
+    requirements_without_results = sorted(req_ids - globally_covered_requirements)
+    if requirements_without_results:
+        errors.append(
+            "requirements have no analysis result coverage: "
+            f"{requirements_without_results}"
+        )
+
     validation = data.get("validation")
     validation_status = None
     if not isinstance(validation, dict):
@@ -466,6 +555,17 @@ def validate(data):
             evidence = validation.get("evidence")
             if not isinstance(evidence, list) or not evidence or not all(present(value) for value in evidence):
                 errors.append("validation.evidence must be a non-empty controlled list")
+        if validation_status in {"not_required", "waived_with_justification"}:
+            require_fields(
+                validation,
+                ("rationale", "scope", "approved_by", "approval_date"),
+                "validation",
+                errors,
+            )
+            if present(validation.get("approval_date")) and not valid_date(
+                validation.get("approval_date")
+            ):
+                errors.append("validation.approval_date must be ISO YYYY-MM-DD")
 
     critical_open = False
     for index, action in enumerate(actions):
@@ -474,6 +574,19 @@ def validate(data):
             errors.append(f"open_actions[{index}].severity must be one of {sorted(ACTION_SEVERITIES)}")
         if action.get("status") not in ACTION_STATUSES:
             errors.append(f"open_actions[{index}].status must be one of {sorted(ACTION_STATUSES)}")
+        if action.get("status") == "waived":
+            require_fields(
+                action,
+                ("waiver_rationale", "waiver_scope", "waived_by", "waiver_date"),
+                f"open_actions[{index}]",
+                errors,
+            )
+            if present(action.get("waiver_date")) and not valid_date(
+                action.get("waiver_date")
+            ):
+                errors.append(
+                    f"open_actions[{index}].waiver_date must be ISO YYYY-MM-DD"
+                )
         critical_open |= action.get("severity") in {"blocker", "major"} and action.get("status") == "open"
 
     approval = data.get("approval")
@@ -499,6 +612,15 @@ def validate(data):
         errors.append("approval.analysis_verdict PASS requires completed or justified validation disposition")
     if approval.get("analysis_verdict") == "PASS" and approval.get("independent_review") != "pass":
         errors.append("approval.analysis_verdict PASS requires independent_review=pass")
+    if approval.get("analysis_verdict") == "PASS":
+        if not release_case_verdicts:
+            errors.append(
+                "approval.analysis_verdict PASS requires at least one release-driving analysis case"
+            )
+        elif any(verdict != "PASS" for verdict in release_case_verdicts):
+            errors.append(
+                "approval.analysis_verdict PASS requires every release-driving case to PASS"
+            )
     if approval.get("release_decision") == "approved_by_authority":
         if approval.get("analysis_verdict") != "PASS":
             errors.append("release approval requires analysis_verdict=PASS")

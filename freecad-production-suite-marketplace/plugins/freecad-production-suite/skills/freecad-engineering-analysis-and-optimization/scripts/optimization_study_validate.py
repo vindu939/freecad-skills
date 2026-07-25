@@ -8,6 +8,7 @@ DOE, solve CAD/FEM models, or prove that an optimum is globally or physically va
 import argparse
 import json
 import math
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -20,6 +21,36 @@ OPERATORS = {"<=", "<", ">=", ">", "=="}
 STATUSES = {"planned", "running", "complete", "superseded"}
 APPROVALS = {"not_selected", "selected_pending_confirmation", "confirmed"}
 CONFIRMATION_FIELDS = {"authoritative_rebuild", "independent_fine_mesh", "analytical_check", "dfm_review"}
+HASH = re.compile(r"^[0-9a-fA-F]{64}$")
+RECORD_STATES = {"template", "fixture_only", "controlled_evidence"}
+
+
+def finite(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def checked_evidence(record, path, errors, quantitative=False):
+    if not isinstance(record, dict):
+        errors.append(f"{path} must be structured evidence")
+        return
+    for key in ("status", "report_sha256", "configuration_hash"):
+        if not present(record.get(key)):
+            errors.append(f"{path}.{key} is required")
+    for key in ("report_sha256", "configuration_hash"):
+        if present(record.get(key)) and not HASH.fullmatch(str(record[key])):
+            errors.append(f"{path}.{key} must be a SHA-256")
+    if record.get("status") != "pass":
+        errors.append(f"{path}.status must be pass")
+    if quantitative:
+        for key in ("result_delta_percent", "tolerance_percent"):
+            if not finite(record.get(key)) or record.get(key, -1) < 0:
+                errors.append(f"{path}.{key} must be finite and non-negative")
+        if (
+            finite(record.get("result_delta_percent"))
+            and finite(record.get("tolerance_percent"))
+            and record["result_delta_percent"] > record["tolerance_percent"]
+        ):
+            errors.append(f"{path} exceeds its declared correlation tolerance")
 
 
 def validate(data):
@@ -27,8 +58,11 @@ def validate(data):
     warnings = []
     if not isinstance(data, dict):
         return {"verdict": "FAIL", "errors": ["study root must be an object"], "warnings": []}
-    if data.get("schema_version") != "1.0":
-        errors.append("schema_version must be 1.0")
+    if data.get("schema_version") != "1.1":
+        errors.append("schema_version must be 1.1")
+    record_state = data.get("record_state")
+    if record_state not in RECORD_STATES:
+        errors.append(f"record_state must be one of {sorted(RECORD_STATES)}")
     study = data.get("study") if isinstance(data.get("study"), dict) else {}
     for key in ("id", "revision", "baseline_analysis_contract", "status", "seed"):
         if not present(study.get(key)):
@@ -133,6 +167,42 @@ def validate(data):
             if not present(outputs.get(key)):
                 errors.append(f"outputs.{key} is required")
 
+    results = data.get("results")
+    if not isinstance(results, dict):
+        errors.append("results must be an object")
+        results = {}
+    candidates = results.get("candidates")
+    if not isinstance(candidates, list):
+        errors.append("results.candidates must be a list")
+        candidates = []
+    candidate_ids = []
+    objective_ids = {item.get("id") for item in objectives if isinstance(item, dict)}
+    constraint_ids = {item.get("requirement_id") for item in constraints if isinstance(item, dict)}
+    variable_names = {item.get("name") for item in variables if isinstance(item, dict)}
+    for index, candidate in enumerate(candidates):
+        if not isinstance(candidate, dict):
+            errors.append(f"results.candidates[{index}] must be an object")
+            continue
+        for key in ("id", "variables", "objectives", "constraints", "feasible", "result_sha256"):
+            if not present(candidate.get(key)):
+                errors.append(f"results.candidates[{index}].{key} is required")
+        candidate_ids.append(candidate.get("id"))
+        if set((candidate.get("variables") or {}).keys()) != variable_names:
+            errors.append(f"results.candidates[{index}] variable coverage is not exact")
+        if set((candidate.get("objectives") or {}).keys()) != objective_ids:
+            errors.append(f"results.candidates[{index}] objective coverage is not exact")
+        if set((candidate.get("constraints") or {}).keys()) != constraint_ids:
+            errors.append(f"results.candidates[{index}] constraint coverage is not exact")
+        for section in ("variables", "objectives", "constraints"):
+            if not isinstance(candidate.get(section), dict) or any(
+                not finite(value) for value in (candidate.get(section) or {}).values()
+            ):
+                errors.append(f"results.candidates[{index}].{section} values must be finite numeric")
+        if present(candidate.get("result_sha256")) and not HASH.fullmatch(str(candidate["result_sha256"])):
+            errors.append(f"results.candidates[{index}].result_sha256 must be a SHA-256")
+    if len(candidate_ids) != len(set(candidate_ids)):
+        errors.append("results candidate IDs must be unique")
+
     for index, confirmation in enumerate(confirmations):
         if not isinstance(confirmation, dict):
             errors.append(f"confirmation_runs[{index}] must be an object")
@@ -152,6 +222,14 @@ def validate(data):
         if not present(selection.get("candidate_id")) or not present(selection.get("rationale")):
             errors.append("selected candidate requires candidate_id and rationale")
         selected = [item for item in confirmations if isinstance(item, dict) and item.get("candidate_id") == selection.get("candidate_id")]
+        selected_result = next(
+            (item for item in candidates if isinstance(item, dict) and item.get("id") == selection.get("candidate_id")),
+            None,
+        )
+        if selected_result is None:
+            errors.append("selected candidate does not resolve in results.candidates")
+        elif selected_result.get("feasible") is not True:
+            errors.append("selected candidate must be quantitatively feasible")
         if not selected:
             errors.append("selected candidate requires a matching confirmation run")
         elif approval == "confirmed":
@@ -159,15 +237,41 @@ def validate(data):
                 if confirmation.get("status") != "pass":
                     errors.append(f"confirmed candidate confirmation_runs[{index}].status must be pass")
                 for field in CONFIRMATION_FIELDS:
-                    if confirmation.get(field) != "pass":
-                        errors.append(f"confirmed candidate requires {field}=pass")
+                    checked_evidence(
+                        confirmation.get(field),
+                        f"confirmation_runs[{index}].{field}",
+                        errors,
+                        field in {"independent_fine_mesh", "analytical_check"},
+                    )
+            deltas = selection.get("objective_deltas_from_baseline")
+            if not isinstance(deltas, dict) or set(deltas) != objective_ids or any(
+                not finite(value) for value in (deltas or {}).values()
+            ):
+                errors.append("confirmed selection requires finite objective_deltas_from_baseline for every objective")
+            robustness = results.get("robustness")
+            if not isinstance(robustness, dict):
+                errors.append("confirmed selection requires structured results.robustness")
+            else:
+                for key in ("candidate_id", "sample_count", "constraint_pass_rate", "report_sha256"):
+                    if not present(robustness.get(key)):
+                        errors.append(f"results.robustness.{key} is required")
+                if robustness.get("candidate_id") != selection.get("candidate_id"):
+                    errors.append("results.robustness candidate does not match selection")
+                if not isinstance(robustness.get("sample_count"), int) or isinstance(robustness.get("sample_count"), bool) or robustness.get("sample_count", 0) <= 0:
+                    errors.append("results.robustness.sample_count must be positive")
+                if not finite(robustness.get("constraint_pass_rate")) or not 0 <= robustness.get("constraint_pass_rate", -1) <= 1:
+                    errors.append("results.robustness.constraint_pass_rate must be between zero and one")
+                if present(robustness.get("report_sha256")) and not HASH.fullmatch(str(robustness["report_sha256"])):
+                    errors.append("results.robustness.report_sha256 must be a SHA-256")
     if study.get("status") == "complete" and approval == "not_selected":
         warnings.append("completed study has no selected candidate")
 
     if errors:
         verdict = "FAIL"
-    elif approval == "confirmed":
+    elif approval == "confirmed" and record_state == "controlled_evidence":
         verdict = "PASS"
+    elif record_state != "controlled_evidence":
+        verdict = "DRAFT"
     else:
         verdict = "CONDITIONAL"
         warnings.append("study structure is valid but no candidate has completed confirmation")

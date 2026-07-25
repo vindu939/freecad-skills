@@ -57,6 +57,58 @@ class AnalysisContractTests(unittest.TestCase):
         self.assertEqual("PASS", result["verdict"], result)
         self.assertEqual([], result["errors"])
 
+    def test_empty_study_cannot_pass(self):
+        data = copy.deepcopy(self.data)
+        for field in (
+            "requirements",
+            "geometry_idealizations",
+            "materials",
+            "load_cases",
+            "boundary_conditions",
+            "analysis_cases",
+            "open_actions",
+        ):
+            data[field] = []
+        data["validation"] = {
+            "status": "not_required",
+            "rationale": "adversarial empty-study probe",
+            "scope": "entire study",
+            "approved_by": "analysis authority",
+            "approval_date": "2026-07-25",
+        }
+        data["approval"].update({
+            "analysis_verdict": "PASS",
+            "independent_review": "pass",
+            "release_decision": "withheld",
+            "date": "2026-07-25",
+            "residual_risks": [],
+        })
+        result = analysis_validator.validate(data)
+        self.assertEqual("FAIL", result["verdict"], result)
+        self.assertTrue(
+            any("must contain at least one" in error for error in result["errors"]),
+            result,
+        )
+
+    def test_pass_requires_release_driving_case(self):
+        data = copy.deepcopy(self.data)
+        data["analysis_cases"][0]["release_driving"] = False
+        data["validation"] = {"status": "pass", "evidence": ["TP-BRKT-042 report rev A"]}
+        data["open_actions"][0]["status"] = "closed"
+        data["approval"].update({
+            "analysis_verdict": "PASS",
+            "independent_review": "pass",
+            "release_decision": "withheld",
+            "date": "2026-07-25",
+            "residual_risks": [],
+        })
+        self.assert_error_contains(data, "at least one release-driving")
+
+    def test_not_required_validation_needs_controlled_waiver(self):
+        data = copy.deepcopy(self.data)
+        data["validation"] = {"status": "not_required"}
+        self.assert_error_contains(data, "validation.rationale")
+
     def test_reaction_imbalance_rejects_case(self):
         data = copy.deepcopy(self.data)
         data["analysis_cases"][0]["verification"]["reaction_balance_percent"] = 3.0
@@ -200,7 +252,7 @@ class OptimizationStudyTests(unittest.TestCase):
 
     def test_template_is_valid_planned_study(self):
         result = optimization_validator.validate(self.data)
-        self.assertEqual("CONDITIONAL", result["verdict"], result)
+        self.assertEqual("DRAFT", result["verdict"], result)
         self.assertEqual([], result["errors"])
 
     def test_shared_sentinel_placeholders_are_rejected(self):
@@ -243,27 +295,94 @@ class OptimizationStudyTests(unittest.TestCase):
             "rationale": "best robust Pareto compromise",
             "approval_status": "confirmed",
         }
-        self.assert_error_contains(data, "dfm_review=pass")
+        self.assert_error_contains(data, "dfm_review must be structured evidence")
 
     def test_completed_confirmation_can_pass(self):
         data = copy.deepcopy(self.data)
+        data["record_state"] = "controlled_evidence"
         data["study"]["status"] = "complete"
+        data["results"] = {
+            "candidates": [{
+                "id": "CAND-7",
+                "variables": {"rib_thickness": 4.0, "web_height": 28.0},
+                "objectives": {"OBJ-MASS": 0.82, "OBJ-STIFF": 0.31},
+                "constraints": {"REQ-STR-001": 0.31, "REQ-DFM-004": 4.0},
+                "feasible": True,
+                "result_sha256": "a" * 64,
+            }],
+            "robustness": {
+                "candidate_id": "CAND-7", "sample_count": 100,
+                "constraint_pass_rate": 0.99, "report_sha256": "b" * 64,
+            },
+        }
+        evidence = {
+            "status": "pass", "report_sha256": "c" * 64,
+            "configuration_hash": "d" * 64,
+        }
         data["confirmation_runs"][0] = {
             "candidate_id": "CAND-7",
-            "authoritative_rebuild": "pass",
-            "independent_fine_mesh": "pass",
-            "analytical_check": "pass",
-            "dfm_review": "pass",
+            "authoritative_rebuild": evidence,
+            "independent_fine_mesh": {
+                **evidence, "result_delta_percent": 1.2, "tolerance_percent": 3.0,
+            },
+            "analytical_check": {
+                **evidence, "result_delta_percent": 2.0, "tolerance_percent": 5.0,
+            },
+            "dfm_review": evidence,
             "status": "pass",
         }
         data["selection"] = {
             "candidate_id": "CAND-7",
             "rationale": "best robust Pareto compromise",
             "approval_status": "confirmed",
+            "objective_deltas_from_baseline": {
+                "OBJ-MASS": -18.0, "OBJ-STIFF": -5.0,
+            },
         }
         result = optimization_validator.validate(data)
         self.assertEqual("PASS", result["verdict"], result)
         self.assertEqual([], result["errors"])
+
+    def test_selected_candidate_must_resolve_and_be_feasible(self):
+        data = copy.deepcopy(self.data)
+        data["selection"] = {
+            "candidate_id": "INVENTED", "rationale": "none",
+            "approval_status": "selected_pending_confirmation",
+        }
+        data["confirmation_runs"][0]["candidate_id"] = "INVENTED"
+        self.assert_error_contains(data, "does not resolve")
+
+    def test_quantitative_confirmation_tolerance_is_enforced(self):
+        data = copy.deepcopy(self.data)
+        data["record_state"] = "controlled_evidence"
+        data["study"]["status"] = "complete"
+        data["results"] = {
+            "candidates": [{
+                "id": "CAND-7",
+                "variables": {"rib_thickness": 4.0, "web_height": 28.0},
+                "objectives": {"OBJ-MASS": 0.82, "OBJ-STIFF": 0.31},
+                "constraints": {"REQ-STR-001": 0.31, "REQ-DFM-004": 4.0},
+                "feasible": True, "result_sha256": "a" * 64,
+            }],
+            "robustness": {
+                "candidate_id": "CAND-7", "sample_count": 10,
+                "constraint_pass_rate": 1.0, "report_sha256": "b" * 64,
+            },
+        }
+        evidence = {"status": "pass", "report_sha256": "c" * 64, "configuration_hash": "d" * 64}
+        data["confirmation_runs"][0] = {
+            "candidate_id": "CAND-7", "status": "pass",
+            "authoritative_rebuild": evidence,
+            "independent_fine_mesh": {**evidence, "result_delta_percent": 9, "tolerance_percent": 3},
+            "analytical_check": {**evidence, "result_delta_percent": 1, "tolerance_percent": 3},
+            "dfm_review": evidence,
+        }
+        data["selection"] = {
+            "candidate_id": "CAND-7", "rationale": "candidate",
+            "approval_status": "confirmed",
+            "objective_deltas_from_baseline": {"OBJ-MASS": -1, "OBJ-STIFF": -1},
+        }
+        self.assert_error_contains(data, "exceeds its declared")
 
 
 if __name__ == "__main__":

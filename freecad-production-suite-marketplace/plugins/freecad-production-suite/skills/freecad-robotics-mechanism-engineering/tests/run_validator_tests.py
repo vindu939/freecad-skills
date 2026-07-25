@@ -19,6 +19,12 @@ def valid_contract():
     return json.loads((ROOT / "assets" / "robot-mechanism-contract.json").read_text())
 
 
+def controlled_contract():
+    data = valid_contract()
+    data["record_state"] = "controlled_evidence"
+    return data
+
+
 def expect(data, verdict, phrase=None):
     report = MODULE.validate(data)
     assert report["verdict"] == verdict, report
@@ -26,12 +32,17 @@ def expect(data, verdict, phrase=None):
         assert any(phrase in error for error in report["errors"]), report
 
 
-base = valid_contract()
+expect(valid_contract(), "DRAFT")
+base = controlled_contract()
 expect(base, "PASS")
 
 case = copy.deepcopy(base)
 case["frames"].append(copy.deepcopy(case["frames"][0]))
 expect(case, "FAIL", "duplicate frame")
+
+case = copy.deepcopy(base)
+case["frames"][1]["parent"] = "link1"
+expect(case, "FAIL", "cycle")
 
 case = copy.deepcopy(base)
 case["joints"][0]["axis"] = [0, 0, 2]
@@ -44,6 +55,10 @@ expect(case, "FAIL", "lower_limit < home < upper_limit")
 case = copy.deepcopy(base)
 case["load_cases"][0]["rms_torque_Nm"] = 50
 expect(case, "FAIL", "RMS torque")
+
+case = copy.deepcopy(base)
+case["axes"][0]["required_motor_peak_torque_Nm"] = 4
+expect(case, "FAIL", "load-case reconciliation")
 
 case = copy.deepcopy(base)
 case["axes"][0]["required_motor_peak_torque_Nm"] = 19
@@ -60,6 +75,14 @@ expect(case, "FAIL", "below required life")
 case = copy.deepcopy(base)
 case["stopping"]["hazardous_axes"][0]["brake_dynamic_energy_capacity_J"] = 100
 expect(case, "FAIL", "dynamic energy")
+
+case = copy.deepcopy(base)
+case["stopping"]["hazardous_axes"][0]["required_stop_energy_J"] = 100
+expect(case, "FAIL", "governing load case")
+
+case = copy.deepcopy(base)
+case["axes"][0]["hazardous_motion"] = False
+expect(case, "FAIL", "gravity-loaded")
 
 case = copy.deepcopy(base)
 case["stopping"]["hazardous_axes"] = []
@@ -90,11 +113,26 @@ case["release_evidence"][0]["status"] = "planned"
 expect(case, "FAIL", "status=pass")
 
 case = copy.deepcopy(base)
+case["release_evidence"][0]["source_hash"] = "bad"
+expect(case, "FAIL", "source_hash")
+
+case = copy.deepcopy(base)
+case["release_evidence"] = [
+    item for item in case["release_evidence"]
+    if item["type"] != "motion_dynamics_validation"
+]
+expect(case, "FAIL", "motion_dynamics_validation")
+
+case = copy.deepcopy(base)
 case["robot_description"]["source_hash"] = "not-a-hash"
 expect(case, "FAIL", "64-character")
 
 case = copy.deepcopy(base)
 case["product"]["acceptance_authority_role"] = "unassigned role"
+expect(case, "FAIL", "acceptance_authority_role")
+
+case = copy.deepcopy(base)
+case["approvals"][0]["role"] = "designer"
 expect(case, "FAIL", "acceptance_authority_role")
 
 case = copy.deepcopy(base)
@@ -114,8 +152,11 @@ case["physical_verification"] = {
     "state": "passed",
     "plan_artifact": "PLAN-001",
     "acceptance_evidence": "REPORT-ACCEPT-001",
+    "acceptance_evidence_hash": "9999999999999999999999999999999999999999999999999999999999999999",
     "accepted_by": "A. Test",
+    "accepted_by_role": "robotics design authority",
     "acceptance_date": "2026-07-24",
+    "configuration": "PAYLOAD-5KG",
 }
 expect(case, "FAIL", "physical_acceptance evidence")
 
@@ -124,12 +165,17 @@ case["physical_verification"] = {
     "state": "passed",
     "plan_artifact": "PLAN-001",
     "acceptance_evidence": "REPORT-ACCEPT-001",
+    "acceptance_evidence_hash": "9999999999999999999999999999999999999999999999999999999999999999",
     "accepted_by": "A. Test",
+    "accepted_by_role": "robotics design authority",
     "acceptance_date": "2026-07-24",
+    "configuration": "PAYLOAD-5KG",
 }
 case["release_evidence"].append({
     "type": "physical_acceptance",
     "artifact": "REPORT-ACCEPT-001",
+    "source_hash": "9999999999999999999999999999999999999999999999999999999999999999",
+    "configuration": "PAYLOAD-5KG",
     "status": "pass",
 })
 expect(case, "PASS")

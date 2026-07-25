@@ -19,6 +19,12 @@ def valid_contract():
     return json.loads((ROOT / "assets" / "reliability-risk-contract.json").read_text())
 
 
+def controlled_contract():
+    data = valid_contract()
+    data["record_state"] = "controlled_evidence"
+    return data
+
+
 def expect(data, verdict, phrase=None):
     report = MODULE.validate(data)
     assert report["verdict"] == verdict, report
@@ -26,7 +32,8 @@ def expect(data, verdict, phrase=None):
         assert any(phrase in error for error in report["errors"]), report
 
 
-base = valid_contract()
+expect(valid_contract(), "DRAFT")
+base = controlled_contract()
 expect(base, "PASS")
 
 case = copy.deepcopy(base)
@@ -71,12 +78,24 @@ case["hazards"][0]["measure_ids"] = ["MISSING"]
 expect(case, "FAIL", "unknown measure")
 
 case = copy.deepcopy(base)
+case["hazards"] = []
+expect(case, "FAIL", "at least one hazard")
+
+case = copy.deepcopy(base)
+case["coverage_exclusions"] = []
+expect(case, "FAIL", "process steps lack PFMEA coverage")
+
+case = copy.deepcopy(base)
 case["residual_risk_approvals"][0]["decision"] = "pending"
 expect(case, "FAIL", "decision must be accepted")
 
 case = copy.deepcopy(base)
 case["life_evidence"][0]["demonstrated_or_calculated_cycles"] = 900000
 expect(case, "FAIL", "does not meet required")
+
+case = copy.deepcopy(base)
+case["life_evidence"][0]["demonstrated_or_calculated_cycles"] = float("nan")
+expect(case, "FAIL", "must be positive")
 
 case = copy.deepcopy(base)
 case["change_control"]["open_change_impacts"] = ["CHG-001 brake supplier"]
@@ -91,8 +110,16 @@ case["release_evidence"][0]["status"] = "planned"
 expect(case, "FAIL", "status=pass")
 
 case = copy.deepcopy(base)
+case["release_evidence"][0]["source_hash"] = "bad"
+expect(case, "FAIL", "source_hash")
+
+case = copy.deepcopy(base)
 case["product"]["acceptance_authority_role"] = "unassigned role"
 expect(case, "FAIL", "acceptance_authority_role")
+
+case = copy.deepcopy(base)
+case["approvals"][0]["role"] = "designer"
+expect(case, "FAIL", "acceptance-authority")
 
 case = copy.deepcopy(base)
 case["product"]["maturity"] = "prototype"

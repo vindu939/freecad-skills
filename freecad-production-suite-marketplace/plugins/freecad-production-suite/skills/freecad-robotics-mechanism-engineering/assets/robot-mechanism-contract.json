@@ -1,5 +1,6 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
+  "record_state": "template",
   "product": {
     "part_number": "ROBOT-001",
     "revision": "A",
@@ -47,6 +48,7 @@
   "load_cases": [
     {
       "id": "LC-MAX-EXTEND",
+      "joint_id": "J1",
       "trajectory_source": "TRAJECTORY-001",
       "payload_kg": 5.0,
       "peak_torque_Nm": 42.0,
@@ -68,7 +70,9 @@
       "required_motor_peak_torque_Nm": 5.3,
       "required_motor_rms_torque_Nm": 2.2,
       "required_motor_speed_rad_s": 20.0,
+      "gravity_loaded": true,
       "hazardous_motion": true,
+      "hazard_assessment_id": "RA-ROBOT-001/HAZ-J1",
       "motor_inertia_kg_m2": 0.0007,
       "reflected_load_inertia_kg_m2": 0.0035,
       "maximum_inertia_ratio": 8.0,
@@ -136,18 +140,20 @@
     "acceptance_date": null
   },
   "release_evidence": [
-    {"type": "kinematics", "artifact": "REPORT-KIN-001", "status": "pass"},
-    {"type": "trajectory_loads", "artifact": "REPORT-LOAD-001", "status": "pass"},
-    {"type": "drive_thermal", "artifact": "REPORT-THERMAL-001", "status": "pass"},
-    {"type": "transmission_bearing_life", "artifact": "REPORT-LIFE-001", "status": "pass"},
-    {"type": "accuracy_calibration", "artifact": "REPORT-ACCURACY-001", "status": "pass"},
-    {"type": "stopping_power_loss", "artifact": "REPORT-STOP-001", "status": "pass"},
-    {"type": "physical_verification_plan", "artifact": "PLAN-PHYSICAL-ACCEPTANCE-001", "status": "available"}
+    {"type": "kinematics", "artifact": "REPORT-KIN-001", "source_hash": "1111111111111111111111111111111111111111111111111111111111111111", "configuration": "PAYLOAD-5KG", "status": "pass"},
+    {"type": "trajectory_loads", "artifact": "REPORT-LOAD-001", "source_hash": "2222222222222222222222222222222222222222222222222222222222222222", "configuration": "PAYLOAD-5KG", "status": "pass"},
+    {"type": "drive_thermal", "artifact": "REPORT-THERMAL-001", "source_hash": "3333333333333333333333333333333333333333333333333333333333333333", "configuration": "PAYLOAD-5KG", "status": "pass"},
+    {"type": "transmission_bearing_life", "artifact": "REPORT-LIFE-001", "source_hash": "4444444444444444444444444444444444444444444444444444444444444444", "configuration": "PAYLOAD-5KG", "status": "pass"},
+    {"type": "accuracy_calibration", "artifact": "REPORT-ACCURACY-001", "source_hash": "5555555555555555555555555555555555555555555555555555555555555555", "configuration": "PAYLOAD-5KG", "status": "pass"},
+    {"type": "stopping_power_loss", "artifact": "REPORT-STOP-001", "source_hash": "6666666666666666666666666666666666666666666666666666666666666666", "configuration": "PAYLOAD-5KG", "status": "pass"},
+    {"type": "motion_dynamics_validation", "artifact": "DYN-CONTRACT-001", "source_hash": "7777777777777777777777777777777777777777777777777777777777777777", "configuration": "PAYLOAD-5KG", "status": "pass"},
+    {"type": "physical_verification_plan", "artifact": "PLAN-PHYSICAL-ACCEPTANCE-001", "source_hash": "8888888888888888888888888888888888888888888888888888888888888888", "configuration": "PAYLOAD-5KG", "status": "available"}
   ],
   "approvals": [
     {
       "approver": "A. Engineer",
       "role": "robotics design authority",
+      "configuration": "PAYLOAD-5KG",
       "date": "2026-07-24",
       "scope": "ROBOT-001 revision A, PAYLOAD-5KG",
       "decision": "approved"

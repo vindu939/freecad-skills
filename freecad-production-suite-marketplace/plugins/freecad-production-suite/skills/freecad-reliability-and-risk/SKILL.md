@@ -1,10 +1,11 @@
 ---
 name: freecad-reliability-and-risk
 description: Perform and maintain production-grade mechanical reliability and risk engineering linked to FreeCAD parts, assemblies, manufacturing processes, and robots. Use whenever work involves functional decomposition, DFMEA, PFMEA, FMECA, hazard analysis, criticality, failure effects, prevention/detection controls, reliability or life targets, duty/load spectra, residual-risk approval, change impact, field failures, corrective action, design review, or a claim that a production CAD design is “safe” or “reliable.”
-compatibility: Codex and Claude Code; Python 3.10+ for deterministic risk-register checks. Applicable standards and regulations must be obtained and interpreted by authorized humans.
 ---
 
 # FreeCAD Reliability and Risk
+
+Runtime compatibility: Codex and Claude Code; Python 3.10+ for deterministic risk-register checks. Applicable standards and regulations must be obtained and interpreted by authorized humans.
 
 Turn functions, interfaces, manufacturing steps, life-cycle states, and credible failures into traceable engineering actions and verified residual-risk decisions. A high-quality CAD model and a low RPN do not prove reliability or safety.
 

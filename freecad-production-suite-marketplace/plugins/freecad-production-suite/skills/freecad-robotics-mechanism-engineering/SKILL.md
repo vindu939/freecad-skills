@@ -1,14 +1,15 @@
 ---
 name: freecad-robotics-mechanism-engineering
 description: Engineer and verify production robotic mechanisms in and around FreeCAD. Use whenever a task involves robot arms, mobile manipulators, grippers, pan-tilt units, servo linkages, actuators, gearboxes, belts, chains, screws, bearings, kinematics, singularities, workspace, trajectory loads, reflected inertia, torque or thermal sizing, backlash, compliance, accuracy, calibration, brakes, gravity-drop prevention, cable carriers, sensors, URDF/ROS frames, or robot mechanism verification—even when the user only asks whether a robot CAD assembly “will work.”
-compatibility: Codex and Claude Code; Python 3.10+ for deterministic contract checks and FreeCAD 1.1.2 or the project-pinned version for geometry and assembly verification.
 ---
 
 # FreeCAD Robotics Mechanism Engineering
 
+Runtime compatibility: Codex and Claude Code; Python 3.10+ for deterministic contract checks and FreeCAD 1.1.2 or the project-pinned version for geometry and assembly verification.
+
 Engineer the mechanism from required task motion and credible duty cycles back to geometry, drives, structure, controls interfaces, and evidence. A nominal FreeCAD motion animation is not kinematic coverage, dynamic sizing, bearing life, thermal acceptance, positioning performance, or safety validation.
 
-Use `../freecad-assembly-engineering/SKILL.md` for product structure, joints, fits, collision, service access, and assembly release. Use `../freecad-component-sourcing/SKILL.md` for exact servos, motors, gearboxes, brakes, encoders, bearings, and supplier models. Use the CAE and reliability skills when structural, thermal, fatigue, or failure-risk evidence is required.
+Use `../freecad-assembly-engineering/SKILL.md` for product structure, joints, fits, collision, service access, and assembly release. Use `../freecad-component-sourcing/SKILL.md` for exact servos, motors, gearboxes, brakes, encoders, bearings, and supplier models. Use `../freecad-robot-motion-dynamics-and-validation/SKILL.md` when release-driving inertial, flexible-body, contact, actuator, or control response must be simulated and correlated. Use the CAE and reliability skills when structural, thermal, fatigue, or failure-risk evidence is required.
 
 Read:
 
@@ -64,6 +65,8 @@ Size from credible trajectories, not payload mass alone:
 5. Apply explicit design factors and uncertainty margins; do not double-count supplier service factors.
 
 Record the governing pose/event for each maximum. Static torque checks cannot clear acceleration, resonance, stopping, or thermal duty.
+
+When dynamic interaction, simultaneous-axis coupling, compliance, impact, actuator saturation, control delay, or resonance materially affects the result, do not reduce the evidence to an unverified scalar torque. Invoke the robot dynamics skill and reconcile controlled time histories, per-link mass/CoG/inertia, solver sensitivity, governing events, and measured correlation back into this sizing record.
 
 ## Gate 5 — Size actuators, transmissions, bearings, and structure
 
@@ -144,7 +147,7 @@ A production candidate requires an available physical-verification plan; it does
 
 Verdicts:
 
-- `PASS — mechanism production candidate`: all declared engineering gates pass with configuration-specific evidence; remaining manufacturing/system authorization is named.
+- `PASS — mechanism production candidate`: all declared engineering gates pass with configuration-specific evidence, including a linked verified dynamics study where the intended claim requires one; remaining manufacturing/system authorization is named.
 - `DRAFT`: concept or prototype records are internally consistent but are not production candidates.
 - `CONDITIONAL`: exact assumptions, margins, configurations, limitations, and invalidated claims are stated.
 - `FAIL`: a blocking architecture, load, sizing, life, thermal, accuracy, stopping, cable, software-interface, or evidence defect exists.

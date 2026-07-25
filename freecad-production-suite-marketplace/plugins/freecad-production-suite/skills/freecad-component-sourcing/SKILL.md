@@ -1,10 +1,11 @@
 ---
 name: freecad-component-sourcing
 description: Source, import, verify, simplify, and govern standard or purchased components for production FreeCAD work. Use for M2/M3 screws, nuts, washers, bearings, inserts, pins, servos, motors, actuators, connectors, Raspberry Pi or Arduino-class boards, KiCad PCB assemblies, supplier STEP files, FreeCAD Fasteners Workbench, public CAD libraries, component provenance, licensing, or deciding whether downloaded geometry is trustworthy enough for release.
-compatibility: Codex and Claude Code; Python 3.10+ for record validation and FreeCAD 1.1.2 for geometry import and verification.
 ---
 
 # FreeCAD Component Sourcing
+
+Runtime compatibility: Codex and Claude Code; Python 3.10+ for record validation and FreeCAD 1.1.2 for geometry import and verification.
 
 For motors, servos, drives, gearboxes, brakes, bearings, encoders, and robot-specific interfaces, use this skill to govern exact purchased identity and geometry, then invoke `../freecad-robotics-mechanism-engineering/SKILL.md` for sizing and system performance. A correctly sourced component is not proof that it is suitable for the mechanism.
 
@@ -66,7 +67,12 @@ Supplier and community models often omit tolerances, finishes, internal details,
 6. Keep the purchased/standard component as its own definition. Do not fuse it into a manufactured Body or make assembly-only cuts in its source model.
 7. Reimport the normalized STEP when exchange is required and compare selected measurements.
 
-Use `scripts/component_record_validate.py` to reject incomplete or overclaimed records. Script success validates record structure only, not source truth.
+Use `scripts/component_record_validate.py RECORD.json --source-file COMPONENT.step`
+to reject incomplete or overclaimed records and recompute the controlled geometry
+hash. A release candidate also requires measured critical interfaces, mass/CG/inertia
+provenance, structured evidence, configuration binding, and acceptance-authority
+approval. Script success does not prove the publisher's claims or external standard
+content are true.
 
 ## Gate 4 — Apply class-specific checks
 

@@ -18,7 +18,8 @@ def valid_plan():
         for kind in MODULE.REQUIRED_EVIDENCE
     ]
     return {
-        "schema_version": "1.0",
+        "schema_version": "1.1",
+        "record_state": "controlled_evidence",
         "product": {
             "part_number": "PLT-001", "revision": "A", "configuration_id": "BASE",
             "maturity": "production_candidate", "batch_quantity": 100, "annual_quantity": 1200,
@@ -55,6 +56,7 @@ def valid_plan():
                 },
                 "artifact": "nest-1.dxf", "algorithm_version": "Nester 4.2 seed 10",
                 "verified_status": "pass", "verification_evidence": "nest-review.pdf",
+                "planned_input_quantity": 105, "finished_mass_kg": 100,
             }
         ],
         "operations": [
@@ -62,12 +64,13 @@ def valid_plan():
                 "id": "OP-10", "sequence": 10, "predecessor_ids": [], "input_state": "sheet",
                 "output_state": "cut blanks", "work_center": "laser-1", "setup_fixture_tooling": "sheet fixture",
                 "input_quantity": 105, "good_output_quantity": 100, "scrap_quantity": 5,
-                "rework_quantity": 2, "setup_minutes": 30, "machine_cycle_minutes_per_input": 2,
+                "rework_quantity": 2, "machine_setup_minutes": 30, "labor_setup_minutes": 20,
+                "machine_cycle_minutes_per_input": 2,
                 "labor_minutes_per_input": 0.5, "inspection_minutes_per_batch": 30,
                 "rework_minutes_per_unit": 5, "machine_rate_per_hour": 120,
                 "labor_rate_per_hour": 45, "tooling_consumables_cost": 50,
                 "outside_process_cost": 0, "evidence": "laser-trial.csv",
-                "inspection_plan": "IP-PLT-001",
+                "inspection_plan": "IP-PLT-001", "accepted_output": True,
             }
         ],
         "packaging": [
@@ -125,6 +128,7 @@ base = valid_plan()
 report = expect(base, "PASS")
 assert report["metrics"]["material_utilization"] == round(100 / 150, 6)
 assert report["metrics"]["batch_cost"] > 0
+assert report["metrics"]["accepted_batch_quantity"] == 100
 
 case = copy.deepcopy(base)
 case["materials"][0]["finished_mass_kg"] = 101
@@ -145,6 +149,18 @@ expect(case, "FAIL", "verified_status=pass")
 case = copy.deepcopy(base)
 case["operations"][0]["good_output_quantity"] = 99
 expect(case, "FAIL", "quantity balance")
+
+case = copy.deepcopy(base)
+case["operations"][0]["accepted_output"] = False
+expect(case, "FAIL", "accepted_output")
+
+case = copy.deepcopy(base)
+case["layout_plans"][0]["planned_input_quantity"] = 104
+expect(case, "FAIL", "root operation input")
+
+case = copy.deepcopy(base)
+case["layout_plans"][0]["finished_mass_kg"] = 99
+expect(case, "FAIL", "reconcile")
 
 case = copy.deepcopy(base)
 case["operations"][0]["rework_quantity"] = 101
@@ -205,5 +221,9 @@ expect(case, "FAIL", "lacks passing release evidence")
 case = copy.deepcopy(base)
 case["approvals"] = ["approved"]
 expect(case, "FAIL", "approvals[0]")
+
+case = copy.deepcopy(base)
+case["approvals"][0]["role"] = "drafter"
+expect(case, "FAIL", "acceptance authority")
 
 print("manufacturing/material optimization validator regression tests: PASS")

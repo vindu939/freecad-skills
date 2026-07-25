@@ -1,10 +1,11 @@
 ---
 name: freecad-production-bom-and-configuration
 description: Build, reconcile, cost, release, and maintain production BOMs and configuration records for FreeCAD products. Use whenever work involves eBOM, mBOM, as-planned, as-built, or as-maintained structures; make/buy decisions; supplier and manufacturer parts; alternates and substitutions; effectivity; where-used; engineering changes; lot or serial traceability; firmware; procurement risk; cost roll-up; service spares; or reconciling CAD occurrences with purchasing and manufacturing records.
-compatibility: Codex and Claude Code; Python 3.10+ for deterministic contract validation. FreeCAD is optional for occurrence extraction and required only when CAD data must be inspected.
 ---
 
 # FreeCAD Production BOM and Configuration
+
+Runtime compatibility: Codex and Claude Code; Python 3.10+ for deterministic contract validation. FreeCAD is optional for occurrence extraction and required only when CAD data must be inspected.
 
 Treat a BOM as a governed product-life-cycle view, not a spreadsheet copied from visible solids. Geometry identifies some occurrences; it does not identify adhesives, labels, firmware, packaging, process consumables, approved alternates, serial effectivity, or what was actually installed.
 

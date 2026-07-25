@@ -10,8 +10,15 @@
   },
   "units": "mm",
   "max_spindle_rpm": null,
-  "max_feed_rate": null,
   "max_tool_number": null,
+  "spindle_mode": "G97",
+  "max_css": null,
+  "feed_limits": {
+    "G94": null,
+    "G95": null,
+    "G93": null
+  },
+  "max_linear_feed_rate": null,
   "axis_limits_mm": {
     "x": {
       "min": null,
@@ -31,6 +38,13 @@
   "allowed_work_offsets": [
     "G54"
   ],
+  "work_offset_origins_machine_mm": {
+    "G54": {
+      "x": null,
+      "y": null,
+      "z": null
+    }
+  },
   "allow_unit_switch": false,
   "allow_incremental_mode": false,
   "required_codes": [],

@@ -1,5 +1,6 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
+  "record_state": "template",
   "study": {
     "id": "BRKT-042-OPT-001",
     "revision": "A",
@@ -34,6 +35,10 @@
     "sensitivity": "sensitivity.csv",
     "pareto_candidates": "pareto.csv",
     "robustness": "robustness.json"
+  },
+  "results": {
+    "candidates": [],
+    "robustness": null
   },
   "confirmation_runs": [
     {
